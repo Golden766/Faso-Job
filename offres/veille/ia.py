@@ -31,6 +31,7 @@ import urllib.request
 from django.conf import settings
 
 from .schema import (
+    EXTRACT_FIELDS,
     build_classification_prompt,
     build_extraction_prompt,
     clean_classification,
@@ -72,13 +73,23 @@ class ExtractionResult:
     cas echeant.
     """
 
-    def __init__(self, status, data=None, raw='', error='', provider='', model=''):
+    def __init__(
+        self,
+        status,
+        data=None,
+        raw='',
+        error='',
+        provider='',
+        model='',
+        uncertain_fields=None,
+    ):
         self.status = status
         self.data = data or {}
         self.raw = raw
         self.error = error
         self.provider = provider
         self.model = model
+        self.uncertain_fields = uncertain_fields or []
 
     @property
     def is_ok(self):
@@ -316,6 +327,14 @@ def extract_announcement(content, adapter=None):
         )
 
     cleaned = clean_extraction(payload)
+    uncertain_fields = []
+    for key, _label in EXTRACT_FIELDS:
+        if key not in payload:
+            continue
+        raw_value = payload.get(key)
+        cleaned_value = cleaned.get(key)
+        if raw_value not in (None, '', [], {}) and cleaned_value in (None, '', [], {}):
+            uncertain_fields.append(key)
     if not cleaned['title']:
         return ExtractionResult(
             status=CollectedAnnouncement.EXTRACTION_FAILED,
@@ -324,6 +343,7 @@ def extract_announcement(content, adapter=None):
             error="L'intitule du poste n'a pas pu etre extrait.",
             provider=adapter.name,
             model=getattr(adapter, 'model', ''),
+            uncertain_fields=uncertain_fields,
         )
 
     supporting_fields = (
@@ -354,6 +374,7 @@ def extract_announcement(content, adapter=None):
             ),
             provider=adapter.name,
             model=getattr(adapter, 'model', ''),
+            uncertain_fields=uncertain_fields,
         )
 
     return ExtractionResult(
@@ -362,6 +383,7 @@ def extract_announcement(content, adapter=None):
         raw=raw,
         provider=adapter.name,
         model=getattr(adapter, 'model', ''),
+        uncertain_fields=uncertain_fields,
     )
 
 

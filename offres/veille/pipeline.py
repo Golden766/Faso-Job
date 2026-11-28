@@ -19,6 +19,9 @@ Deux regles ne bougent pas :
 """
 
 import logging
+import time
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.utils import timezone
 from django.utils.text import slugify
@@ -27,6 +30,7 @@ from ..models import (
     Category,
     CollectedAnnouncement,
     Offer,
+    Source,
     VeilleRun,
 )
 from . import collectors, dedup, ia
@@ -36,6 +40,37 @@ logger = logging.getLogger(__name__)
 
 class PipelineError(Exception):
     """Erreur survenue pendant le traitement d'une annonce."""
+
+
+class PipelineBusy(PipelineError):
+    """Une collecte est déjà en cours pour cette source."""
+
+
+LOCK_MAX_AGE = timedelta(minutes=30)
+MAX_RETRIES = 1
+
+
+def acquire_source_lock(source):
+    """Verrouille une source pour éviter les collectes simultanées."""
+    if source is None:
+        return True
+
+    now = timezone.now()
+    if source.collection_locked_at:
+        elapsed = now - source.collection_locked_at
+        if elapsed < LOCK_MAX_AGE:
+            return False
+
+    source.collection_locked_at = now
+    source.save(update_fields=['collection_locked_at'])
+    return True
+
+
+def release_source_lock(source):
+    """Libère le verrou après un passage terminé."""
+    if source is not None:
+        source.collection_locked_at = None
+        source.save(update_fields=['collection_locked_at'])
 
 
 def unique_slug(title, fallback='offre'):
@@ -75,6 +110,18 @@ def _parse_date(value):
         return date_class.fromisoformat(value)
     except (TypeError, ValueError):
         return None
+
+
+def _parse_decimal(value):
+    if value in (None, ''):
+        return None
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if amount < 0:
+        return None
+    return amount
 
 
 def process_item(source, item, adapter=None, category_names=None):
@@ -123,6 +170,12 @@ def process_item(source, item, adapter=None, category_names=None):
     extraction = ia.extract_announcement(item.text, adapter=adapter)
     announcement.ai_provider = extraction.provider
     announcement.ai_model = extraction.model
+    uncertain_fields = getattr(extraction, 'uncertain_fields', [])
+    announcement.uncertain_fields = (
+        uncertain_fields
+        if isinstance(uncertain_fields, list)
+        else []
+    )
     if extraction.raw:
         announcement.extracted_data = {
             'raw': extraction.raw,
@@ -197,12 +250,30 @@ def _create_draft(source, item, extracted, category):
         slug=unique_slug(title),
         company_name=(extracted.get('company_name') or '')[:200],
         location=(extracted.get('location') or '')[:200],
+        employment_country=(
+            extracted.get('employment_country') or 'BF'
+        )[:80],
+        work_mode=(extracted.get('work_mode') or Offer.WORK_MODE_UNKNOWN),
+        is_remote=(
+            extracted.get('work_mode') == Offer.WORK_MODE_REMOTE
+            or extracted.get('work_mode') == Offer.WORK_MODE_HYBRID
+        ),
+        remote_eligible_countries=(
+            extracted.get('remote_eligible_countries') or []
+        ),
+        remote_accepts_burkina_faso=(
+            'BF' in (extracted.get('remote_eligible_countries') or [])
+        ),
         employment_type=(extracted.get('employment_type') or '')[:100],
         description=extracted.get('description') or '',
         missions=extracted.get('missions') or '',
         required_profile=extracted.get('required_profile') or '',
         required_education=(extracted.get('required_education') or '')[:120],
         experience_required=(extracted.get('experience_required') or '')[:120],
+        salary_min=_parse_decimal(extracted.get('salary_min')),
+        salary_max=_parse_decimal(extracted.get('salary_max')),
+        salary_currency=(extracted.get('salary_currency') or '')[:10],
+        salary_note=(extracted.get('salary_note') or '')[:200],
         deadline=_parse_date(extracted.get('deadline')),
         application_method=extracted.get('application_method') or '',
         application_url=extracted.get('application_url') or '',
@@ -311,25 +382,61 @@ def collect_and_process(
 
     Renvoie le passage de collecte (`VeilleRun`), avec ses compteurs.
     """
-    run = VeilleRun.objects.create(
-        source=source,
-        triggered_by=triggered_by,
-        status=VeilleRun.STATUS_RUNNING,
-        started_at=timezone.now(),
-    )
+    if not acquire_source_lock(source):
+        raise PipelineBusy(
+            'Une collecte est déjà en cours pour cette source.'
+        )
 
-    collection = collectors.collect_source(source)
-    announcements = _process_collection(
-        source, collection, adapter=adapter, category_names=category_names
-    )
-    _finish_run(run, collection, announcements)
+    run = None
+    try:
+        run = VeilleRun.objects.create(
+            source=source,
+            triggered_by=triggered_by,
+            status=VeilleRun.STATUS_RUNNING,
+            started_at=timezone.now(),
+        )
 
-    if source is not None:
-        source.last_collected_at = timezone.now()
-        source.last_status = run.status
-        source.save(update_fields=['last_collected_at', 'last_status'])
+        collection = collectors.collect_source(source)
+        retry_count = 0
+        if collection.errors and MAX_RETRIES:
+            time.sleep(1)
+            retry_collection = collectors.collect_source(source)
+            retry_count = 1
+            if retry_collection.count or not retry_collection.errors:
+                collection = retry_collection
 
-    return run
+        run.retry_count = retry_count
+        announcements = _process_collection(
+            source, collection, adapter=adapter, category_names=category_names
+        )
+        _finish_run(run, collection, announcements)
+
+        if source is not None:
+            source.last_collected_at = timezone.now()
+            source.last_status = run.status
+            source.retry_count = retry_count
+            source.next_retry_at = None
+            if run.status == VeilleRun.STATUS_FAILURE:
+                source.last_error = (
+                    '; '.join(collection.errors)
+                    or 'La collecte a échoué.'
+                )[:500]
+                source.status = Source.STATUS_ERROR
+            elif source.status == Source.STATUS_ERROR:
+                source.status = Source.STATUS_APPROVED
+                source.last_error = ''
+            source.save(update_fields=[
+                'last_collected_at',
+                'last_status',
+                'retry_count',
+                'next_retry_at',
+                'last_error',
+                'status',
+            ])
+
+        return run
+    finally:
+        release_source_lock(source)
 
 
 def collect_and_process_text(source, text, adapter=None, category_names=None):

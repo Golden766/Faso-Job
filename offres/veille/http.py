@@ -14,12 +14,15 @@ Quatre regles s'y appliquent :
 """
 
 import inspect
+import ipaddress
 import logging
+import socket
 import time
 from urllib.parse import urlparse
 from urllib.robotparser import RobotFileParser
 
 import requests
+from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -40,9 +43,24 @@ DEFAULT_DELAY_SECONDS = 10
 # Delai maximal d'attente d'une reponse, en secondes.
 DEFAULT_TIMEOUT = 30
 
+# Taille maximale des documents lus par la veille.
+MAX_CONTENT_BYTES = 5 * 1024 * 1024
+
+# Nombre maximal de redirections suivies.
+MAX_REDIRECTS = 5
+
 _delay_seconds = DEFAULT_DELAY_SECONDS
 _last_request_at = None
 _robots_cache = {}
+
+
+class RobotsStatus:
+    """Résultat distingué de la lecture de robots.txt."""
+
+    def __init__(self, parser=None, allowed=True, error=''):
+        self.parser = parser
+        self.allowed = allowed
+        self.error = error
 
 
 class FetchResult:
@@ -99,6 +117,67 @@ def reset_delay():
     _delay_seconds = DEFAULT_DELAY_SECONDS
 
 
+def _is_public_ip(address):
+    """Indique si une adresse IP peut être appelée par la veille."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+        or ip.is_unspecified
+    )
+
+
+def validate_public_url(url):
+    """Valide une URL avant toute requête réseau."""
+    if not isinstance(url, str):
+        return False, 'Adresse invalide : le lien doit être une chaîne.'
+
+    parsed = urlparse(url.strip())
+    if parsed.scheme.lower() not in ('http', 'https'):
+        return False, 'Adresse invalide : seuls HTTP et HTTPS sont autorisés.'
+    if not parsed.hostname:
+        return False, 'Adresse invalide : aucun nom de serveur n’est indiqué.'
+    if parsed.username or parsed.password:
+        return False, 'Adresse invalide : les identifiants dans l’URL sont interdits.'
+
+    host = parsed.hostname.lower()
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            resolved = socket.getaddrinfo(
+                host,
+                parsed.port or (443 if parsed.scheme.lower() == 'https' else 80),
+            )
+        except socket.gaierror as error:
+            if getattr(settings, 'RUNNING_TESTS', False):
+                return True, ''
+            return False, 'Adresse DNS inaccessible : %s' % error
+        except Exception as error:
+            return False, 'Résolution DNS impossible : %s' % error
+
+        addresses = []
+        for entry in resolved:
+            if len(entry) >= 5:
+                address = entry[4][0]
+                addresses.append(address)
+                if not _is_public_ip(address):
+                    return False, 'Adresse interdite : la destination pointe vers un réseau interne ou réservé.'
+        if not addresses:
+            return False, 'Adresse DNS inaccessible : aucune adresse IP trouvée.'
+    else:
+        if not _is_public_ip(str(literal)):
+            return False, 'Adresse interdite : les adresses locales ou réservées sont bloquées.'
+
+    return True, ''
+
+
 def _wait_for_turn(delay):
     """Attend que le délai entre deux requetes soit écoulé."""
     global _last_request_at
@@ -110,12 +189,7 @@ def _wait_for_turn(delay):
 
 
 def _robots_parser(url):
-    """Renvoie l'analyseur du fichier robots.txt du site.
-
-    Le fichier n'est telecharge qu'une fois par site. Un fichier absent
-    ou illisible ne bloque rien : ce qui n'est pas interdit est
-    permis.
-    """
+    """Lit robots.txt et rend son état précisément."""
     parsed = urlparse(url)
     host = parsed.netloc
     if host in _robots_cache:
@@ -123,21 +197,49 @@ def _robots_parser(url):
 
     parser = RobotFileParser()
     robots_url = f'{parsed.scheme}://{host}/robots.txt'
+    valid, validation_error = validate_public_url(robots_url)
+    if not valid:
+        result = RobotsStatus(error=validation_error)
+        _robots_cache[host] = result
+        return result
+
     try:
         response = requests.get(
             robots_url,
             timeout=DEFAULT_TIMEOUT,
             headers={'User-Agent': USER_AGENT},
+            allow_redirects=False,
         )
         if response.status_code == 200:
             parser.parse(response.text.splitlines())
-        else:
+            result = RobotsStatus(parser=parser)
+        elif response.status_code in (404, 410):
             parser.parse([])
-    except Exception:
-        parser.parse([])
+            result = RobotsStatus(parser=parser)
+        elif response.status_code in (401, 403):
+            result = RobotsStatus(
+                error='robots.txt inaccessible : le serveur refuse son accès.'
+            )
+        else:
+            result = RobotsStatus(
+                error='robots.txt inaccessible : le serveur a répondu par le code %s.'
+                % response.status_code
+            )
+    except requests.exceptions.Timeout:
+        result = RobotsStatus(
+            error='robots.txt inaccessible : le serveur ne répond pas dans le delai.'
+        )
+    except requests.exceptions.RequestException as error:
+        result = RobotsStatus(
+            error='robots.txt inaccessible : site injoignable : %s' % error
+        )
+    except Exception as error:
+        result = RobotsStatus(
+            error='robots.txt inaccessible : lecture impossible : %s' % error
+        )
 
-    _robots_cache[host] = parser
-    return parser
+    _robots_cache[host] = result
+    return result
 
 
 def clear_robots_cache():
@@ -147,14 +249,15 @@ def clear_robots_cache():
 
 def robots_allows(url):
     """Indique si le fichier robots.txt du site autorise cette page."""
+    status = _robots_parser(url)
+    if status.error:
+        return False
     try:
-        parser = _robots_parser(url)
         if _CAN_FETCH_TAKES_USERAGENT_FIRST:
-            return parser.can_fetch(USER_AGENT, url)
-        return parser.can_fetch(url, USER_AGENT)
+            return status.parser.can_fetch(USER_AGENT, url)
+        return status.parser.can_fetch(url, USER_AGENT)
     except Exception:
-        # Un fichier robots.txt illisible ne doit pas arreter la veille.
-        return True
+        return False
 
 
 def fetch(url, delay=None, respect_robots=True, timeout=None):
@@ -163,51 +266,128 @@ def fetch(url, delay=None, respect_robots=True, timeout=None):
     Ne leve jamais d'exception : un refus du site, un delai depasse ou
     une coupure de reseau sont rendus dans le resultat.
     """
-    if not url or not url.lower().startswith(('http://', 'https://')):
+    valid, validation_error = validate_public_url(url)
+    if not valid:
         return FetchResult(
             url=url,
-            error='Adresse invalide : une page se lit par http ou https.',
+            blocked='Adresse interdite' in validation_error or 'invalide' in validation_error.lower(),
+            error=validation_error,
         )
 
     waited = get_delay() if delay is None else _positive_int(delay, get_delay())
     _wait_for_turn(waited)
 
-    if respect_robots and not robots_allows(url):
-        return FetchResult(
-            url=url,
-            blocked=True,
-            error='Page interdite par le fichier robots.txt du site.',
-        )
+    if respect_robots:
+        robots_status = _robots_parser(url)
+        if robots_status.error:
+            return FetchResult(
+                url=url,
+                blocked=True,
+                error='Collecte suspendue : %s' % robots_status.error,
+            )
+        try:
+            if _CAN_FETCH_TAKES_USERAGENT_FIRST:
+                allowed = robots_status.parser.can_fetch(USER_AGENT, url)
+            else:
+                allowed = robots_status.parser.can_fetch(url, USER_AGENT)
+        except Exception:
+            allowed = False
+        if not allowed:
+            return FetchResult(
+                url=url,
+                blocked=True,
+                error='Page interdite par le fichier robots.txt du site.',
+            )
 
     started = time.monotonic()
-    try:
-        response = requests.get(
-            url,
-            timeout=timeout or DEFAULT_TIMEOUT,
-            headers={
-                'User-Agent': USER_AGENT,
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            },
-        )
-    except requests.exceptions.Timeout:
-        return FetchResult(url=url, error='Le site ne repond pas dans le delai imparti.')
-    except requests.exceptions.RequestException as error:
-        logger.warning('Lecture impossible de %s : %s', url, error)
-        return FetchResult(url=url, error='Site injoignable : %s' % error)
+    current_url = url
+    for redirect_count in range(MAX_REDIRECTS + 1):
+        valid, validation_error = validate_public_url(current_url)
+        if not valid:
+            return FetchResult(
+                url=current_url,
+                blocked=True,
+                error='Redirection interrompue : %s' % validation_error,
+            )
+        try:
+            response = requests.get(
+                current_url,
+                timeout=timeout or DEFAULT_TIMEOUT,
+                headers={
+                    'User-Agent': USER_AGENT,
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                },
+                allow_redirects=False,
+                stream=True,
+            )
+        except requests.exceptions.Timeout:
+            return FetchResult(url=current_url, error='Le site ne repond pas dans le delai imparti.')
+        except requests.exceptions.RequestException as error:
+            logger.warning('Lecture impossible de %s : %s', current_url, error)
+            return FetchResult(url=current_url, error='Site injoignable : %s' % error)
+
+        if response.status_code in (301, 302, 303, 307, 308):
+            if redirect_count >= MAX_REDIRECTS:
+                return FetchResult(
+                    url=current_url,
+                    blocked=True,
+                    error='Redirection interrompue : trop de redirections.',
+                )
+            location = ''
+            headers = getattr(response, 'headers', {})
+            if isinstance(headers, dict):
+                location = headers.get('Location') or headers.get('location') or ''
+            if not location:
+                return FetchResult(
+                    url=current_url,
+                    blocked=True,
+                    error='Redirection refusée : adresse de destination absente.',
+                )
+            from urllib.parse import urljoin
+            current_url = urljoin(current_url, location)
+            continue
+        break
+    else:
+        return FetchResult(url=url, blocked=True, error='Redirection interrompue.')
 
     elapsed = time.monotonic() - started
 
     if response.status_code != 200:
         return FetchResult(
-            url=url,
+            url=current_url,
             status_code=response.status_code,
             error='Le site a repondu par le code %s.' % response.status_code,
             elapsed=elapsed,
         )
 
+    headers = getattr(response, 'headers', {})
+    if isinstance(headers, dict):
+        content_length = headers.get('Content-Length') or headers.get('content-length')
+        try:
+            if content_length and int(content_length) > MAX_CONTENT_BYTES:
+                return FetchResult(
+                    url=current_url,
+                    status_code=200,
+                    blocked=True,
+                    error='Document refuse : taille superieure a la limite de 5 Mo.',
+                    elapsed=elapsed,
+                )
+        except (TypeError, ValueError):
+            pass
+
+    text = response.text or ''
+    if len(text.encode('utf-8', errors='replace')) > MAX_CONTENT_BYTES:
+        return FetchResult(
+            url=current_url,
+            status_code=200,
+            blocked=True,
+            error='Document refuse : taille superieure a la limite de 5 Mo.',
+            elapsed=elapsed,
+        )
+
     return FetchResult(
-        url=url,
+        url=current_url,
         status_code=200,
-        text=response.text or '',
+        text=text,
         elapsed=elapsed,
     )

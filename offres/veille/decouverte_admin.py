@@ -180,6 +180,8 @@ def accepter(proposition, user, note='', verifier=True):
             name=(proposition.name or proposition.url)[:200],
             url=proposition.url,
             description=proposition.reasons[:1000],
+            country='',
+            status=Source.STATUS_APPROVED,
             collection_method=(
                 Source.COLLECTION_METHOD_WEB
                 if proposition.selector
@@ -194,6 +196,14 @@ def accepter(proposition, user, note='', verifier=True):
             authorization_note=(
                 (note or '').strip() or proposition.default_authorization_note()
             ),
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
+            authorization_evidence=(
+                proposition.conditions_quote
+                or proposition.reasons
+            )[:1000],
+            authorized_by=user,
+            authorized_at=timezone.now(),
+            discovered_at=proposition.created_at,
             is_verified=False,
         )
 

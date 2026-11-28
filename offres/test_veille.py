@@ -42,6 +42,8 @@ class SourceWatchTestCase(TestCase):
             collection_method=Source.COLLECTION_METHOD_WEB,
             is_watched=True,
             authorization_note='Accord de republication signe le 3 mars 2026.',
+            status=Source.STATUS_APPROVED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
         )
 
         self.assertTrue(source.is_watchable)
@@ -81,9 +83,35 @@ class SourceWatchTestCase(TestCase):
                     collection_method=method,
                     is_watched=True,
                     authorization_note='Autorisation accordee.',
+                    status=Source.STATUS_APPROVED,
+                    authorization_status=Source.AUTHORIZATION_AUTHORIZED,
                 )
 
                 self.assertFalse(source.is_watchable)
+
+    def test_a_refused_source_is_never_watchable(self):
+        source = Source.objects.create(
+            name='Source refusée',
+            collection_method=Source.COLLECTION_METHOD_RSS,
+            is_watched=True,
+            authorization_note='Autorisation accordée.',
+            status=Source.STATUS_REFUSED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
+        )
+
+        self.assertFalse(source.is_watchable)
+
+    def test_a_suspended_source_is_never_watchable(self):
+        source = Source.objects.create(
+            name='Source suspendue',
+            collection_method=Source.COLLECTION_METHOD_WEB,
+            is_watched=True,
+            authorization_note='Autorisation accordée.',
+            status=Source.STATUS_SUSPENDED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
+        )
+
+        self.assertFalse(source.is_watchable)
 
 
 class OfferAnalysisFieldsTestCase(TestCase):
@@ -117,6 +145,81 @@ class OfferAnalysisFieldsTestCase(TestCase):
         self.assertEqual(offer.missions, 'Tenir la comptabilite')
         self.assertEqual(offer.required_profile, 'Bac+2 en comptabilite')
         self.assertEqual(offer.required_education, 'Licence')
+
+    def test_geographic_fields_default_to_burkina_faso(self):
+        offer = Offer.objects.create(
+            title='Chargé de projets',
+            status=Offer.STATUS_DRAFT,
+        )
+
+        self.assertEqual(offer.employment_country, 'BF')
+        self.assertEqual(offer.work_mode, Offer.WORK_MODE_UNKNOWN)
+        self.assertFalse(offer.is_remote)
+        self.assertFalse(offer.location_verified)
+        self.assertEqual(offer.remote_eligible_countries, [])
+
+    def test_burkina_offer_is_public_but_foreign_offer_is_not(self):
+        bf_offer = Offer.objects.create(
+            title='Offre Burkina',
+            company_name='Entreprise Burkina',
+            description='Description valide.',
+            status=Offer.STATUS_PUBLISHED,
+            is_published=True,
+            is_available=True,
+            is_employer_verified=True,
+            employment_country='BF',
+        )
+        foreign_offer = Offer.objects.create(
+            title='Offre étrangère',
+            company_name='Entreprise étrangère',
+            description='Description valide.',
+            status=Offer.STATUS_PUBLISHED,
+            is_published=True,
+            is_available=True,
+            is_employer_verified=True,
+            employment_country='SN',
+        )
+
+        public_ids = set(Offer.objects.public().values_list('pk', flat=True))
+
+        self.assertIn(bf_offer.pk, public_ids)
+        self.assertNotIn(foreign_offer.pk, public_ids)
+
+    def test_remote_offer_needs_explicit_burkina_eligibility(self):
+        eligible = Offer.objects.create(
+            title='Télétravail admissible',
+            company_name='Entreprise internationale',
+            description='Description valide.',
+            status=Offer.STATUS_PUBLISHED,
+            is_published=True,
+            is_available=True,
+            is_employer_verified=True,
+            employment_country='SN',
+            work_mode=Offer.WORK_MODE_REMOTE,
+            is_remote=True,
+            remote_eligible_countries=['BF'],
+            remote_accepts_burkina_faso=True,
+            location_verified=True,
+        )
+        uncertain = Offer.objects.create(
+            title='Télétravail incertain',
+            company_name='Entreprise internationale',
+            description='Description valide.',
+            status=Offer.STATUS_PUBLISHED,
+            is_published=True,
+            is_available=True,
+            is_employer_verified=True,
+            employment_country='SN',
+            work_mode=Offer.WORK_MODE_REMOTE,
+            is_remote=True,
+            remote_eligible_countries=[],
+            location_verified=True,
+        )
+
+        public_ids = set(Offer.objects.public().values_list('pk', flat=True))
+
+        self.assertIn(eligible.pk, public_ids)
+        self.assertNotIn(uncertain.pk, public_ids)
 
 
 class CollectedOfferSafetyTestCase(TestCase):

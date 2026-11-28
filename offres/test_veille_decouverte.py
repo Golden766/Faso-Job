@@ -13,6 +13,7 @@ Ce qui est verifie :
 """
 
 import json
+import socket
 from unittest import mock
 
 from django.core.management import call_command
@@ -95,6 +96,15 @@ class VerificationTestCase(TestCase):
     def setUp(self):
         http.set_delay(0)
         http.clear_robots_cache()
+        self.public_dns = mock.patch.object(
+            http.socket,
+            'getaddrinfo',
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))
+            ],
+        )
+        self.public_dns.start()
+        self.addCleanup(self.public_dns.stop)
         self.addCleanup(http.reset_delay)
         self.addCleanup(http.clear_robots_cache)
 

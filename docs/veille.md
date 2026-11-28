@@ -315,6 +315,8 @@ SEARXNG_URL=https://...
 | `python manage.py collect_offers --scheduled` | utilisé par la tâche planifiée |
 | `python manage.py veille_essai "…"` | teste le service d'IA sur un texte |
 | `python manage.py veille_selecteur <url>` | trouve le sélecteur d'une page |
+| `python manage.py veille_recette --url <url>` | teste une source réelle sans collecter ni écrire |
+| `python manage.py veille_recette --source <nom>` | teste une source enregistrée sans collecter |
 
 ---
 
@@ -337,6 +339,14 @@ Les commandes prêtes à copier sont affichées dans le Centre de veille
 ```
 schtasks /Create /SC HOURLY /MO 6 /TN "Faso Job Veille" /TR "…" /F
 ```
+
+Le rythme peut être ajusté dans l’administration pour chaque source avec
+le champ « fréquence de surveillance ». L’exécution planifiée ignore les
+sources dont le délai propre n’est pas encore atteint.
+
+Une source ne peut pas être collectée simultanément par deux passages.
+Après une panne, une seule nouvelle tentative est effectuée avant que
+l’erreur soit conservée dans l’historique de la source.
 
 ---
 

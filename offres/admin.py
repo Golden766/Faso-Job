@@ -424,8 +424,8 @@ def collect_source_now(modeladmin, request, queryset):
     if refuses:
         modeladmin.message_user(
             request,
-            f'{refuses} source(s) non collectee(s) : autorisation ou mode de '
-            'collecte manquant.',
+            f'{refuses} source(s) non collectée(s) : approbation, autorisation '
+            'ou mode de collecte incompatible.',
             level=messages.WARNING,
         )
 
@@ -435,27 +435,55 @@ class SourceAdmin(FasoJobModelAdmin):
     list_display = (
         'name',
         'url',
+        'status',
         'is_verified',
         'watch_badge',
         'collection_method',
         'last_collected_at',
         'created_at',
     )
-    list_filter = ('is_verified', 'is_watched', 'collection_method')
+    list_filter = (
+        'status',
+        'authorization_status',
+        'is_verified',
+        'is_watched',
+        'collection_method',
+        'organization_type',
+        'country',
+    )
     search_fields = ('name', 'url')
     actions = [collect_source_now]
     fieldsets = (
         ('Source', {
-            'fields': ('name', 'url', 'description', 'is_verified'),
+            'fields': (
+                'name',
+                'url',
+                'description',
+                'country',
+                'organization_type',
+                'status',
+                'is_verified',
+            ),
         }),
         ('Veille', {
             'fields': (
                 'collection_method',
                 'is_watched',
+                'watch_frequency_hours',
+                'collection_locked_at',
+                'retry_count',
+                'next_retry_at',
                 'watch_config',
                 'authorization_note',
+                'authorization_status',
+                'authorization_evidence',
+                'authorized_by',
+                'authorized_at',
+                'discovered_at',
+                'last_checked_at',
                 'last_collected_at',
                 'last_status',
+                'last_error',
             ),
         }),
     )
@@ -464,20 +492,23 @@ class SourceAdmin(FasoJobModelAdmin):
     def watch_badge(self, obj):
         """Indique si la source est reellement surveillee.
 
-        Une source marquee comme surveillee mais depourvue d autorisation
-        n est pas surveillee : la couleur le rappelle a l equipe.
+        Le badge distingue maintenant approbation, autorisation et mode.
         """
         if obj.is_watchable:
             return _badge('Surveillée', 'success')
-        if obj.is_watched and not (obj.authorization_note or '').strip():
+        if obj.status != Source.STATUS_APPROVED:
+            return _badge(obj.get_status_display(), 'warning')
+        if obj.authorization_status != Source.AUTHORIZATION_AUTHORIZED:
             return _badge(
-                'Sans autorisation',
+                'Autorisation requise',
                 'warning',
                 title=(
-                    'La surveillance ne demarre pas sans une note '
-                    'd autorisation ecrite.'
+                    'La source est approuvée mais sa collecte n’est pas '
+                    'encore autorisée.'
                 ),
             )
+        if not (obj.authorization_note or '').strip():
+            return _badge('Autorisation sans motif', 'danger')
         if obj.is_watched:
             return _badge('Mode incompatible', 'warning')
         return _badge('Non surveillée', 'neutral')
@@ -668,7 +699,7 @@ class OfferAdmin(FasoJobModelAdmin):
         )
 
     fieldsets = (
-        ('Informations principales', {'fields': ('title', 'slug', 'company_name', 'employer_kind', 'category', 'source', 'location', 'employment_type')}),
+        ('Informations principales', {'fields': ('title', 'slug', 'company_name', 'employer_kind', 'category', 'source', 'location', 'employment_type', 'employment_country', 'work_mode', 'is_remote', 'remote_eligible_countries', 'remote_accepts_burkina_faso', 'location_verified')}),
         ('Description et rémunération', {'fields': ('description', 'salary_min', 'salary_max', 'salary_currency', 'salary_note', 'experience_required', 'deadline', 'deadline_time', 'schedule')}),
         ('Missions et profil recherché', {'fields': ('missions', 'required_profile', 'required_education')}),
         ('Candidature', {'fields': ('application_method', 'application_url', 'application_email', 'whatsapp_number', 'application_phone', 'application_instructions', 'required_documents')}),

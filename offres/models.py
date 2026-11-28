@@ -46,6 +46,51 @@ class Source(models.Model):
         (COLLECTION_METHOD_WHATSAPP, 'WhatsApp (saisie semi-automatique)'),
     ]
 
+    STATUS_DISCOVERED = 'discovered'
+    STATUS_TO_REVIEW = 'to_review'
+    STATUS_PENDING = 'pending'
+    STATUS_APPROVED = 'approved'
+    STATUS_REFUSED = 'refused'
+    STATUS_SUSPENDED = 'suspended'
+    STATUS_ERROR = 'error'
+    STATUS_CHOICES = [
+        (STATUS_DISCOVERED, 'Découverte'),
+        (STATUS_TO_REVIEW, 'À examiner'),
+        (STATUS_PENDING, 'En attente de validation'),
+        (STATUS_APPROVED, 'Approuvée'),
+        (STATUS_REFUSED, 'Refusée'),
+        (STATUS_SUSPENDED, 'Suspendue'),
+        (STATUS_ERROR, 'En erreur technique'),
+    ]
+
+    AUTHORIZATION_UNEXAMINED = 'unexamined'
+    AUTHORIZATION_EXAMINED = 'examined'
+    AUTHORIZATION_AUTHORIZED = 'authorized'
+    AUTHORIZATION_REFUSED = 'refused'
+    AUTHORIZATION_CHOICES = [
+        (AUTHORIZATION_UNEXAMINED, 'Non examinée'),
+        (AUTHORIZATION_EXAMINED, 'Examens menés, décision non prise'),
+        (AUTHORIZATION_AUTHORIZED, 'Collecte autorisée'),
+        (AUTHORIZATION_REFUSED, 'Collecte refusée'),
+    ]
+
+    ORGANIZATION_COMPANY = 'company'
+    ORGANIZATION_NGO = 'ngo'
+    ORGANIZATION_INSTITUTION = 'institution'
+    ORGANIZATION_PUBLIC = 'public'
+    ORGANIZATION_JOB_SITE = 'job_site'
+    ORGANIZATION_INTERNATIONAL = 'international'
+    ORGANIZATION_OTHER = 'other'
+    ORGANIZATION_TYPE_CHOICES = [
+        (ORGANIZATION_COMPANY, 'Entreprise'),
+        (ORGANIZATION_NGO, 'ONG ou association'),
+        (ORGANIZATION_INSTITUTION, 'Institution'),
+        (ORGANIZATION_PUBLIC, 'Organisme public'),
+        (ORGANIZATION_JOB_SITE, 'Site d’emploi'),
+        (ORGANIZATION_INTERNATIONAL, 'Organisation internationale'),
+        (ORGANIZATION_OTHER, 'Autre'),
+    ]
+
     # Modes automatisables. Les autres modes demandent une intervention
     # humaine : la veille les prepares, elle ne va pas les chercher.
     WATCHABLE_METHODS = (
@@ -57,6 +102,34 @@ class Source(models.Model):
     name = models.CharField('nom de la source', max_length=200)
     url = models.URLField('adresse web', blank=True)
     description = models.TextField('description', blank=True)
+    status = models.CharField(
+        'état de la source',
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_TO_REVIEW,
+    )
+    organization_type = models.CharField(
+        'type d’organisation',
+        max_length=20,
+        choices=ORGANIZATION_TYPE_CHOICES,
+        blank=True,
+    )
+    country = models.CharField(
+        'pays ou zone géographique',
+        max_length=80,
+        blank=True,
+        help_text='Pays de la source. Laisser vide si la zone n’est pas connue.',
+    )
+    discovered_at = models.DateTimeField(
+        'date de découverte',
+        null=True,
+        blank=True,
+    )
+    last_checked_at = models.DateTimeField(
+        'dernière vérification',
+        null=True,
+        blank=True,
+    )
     is_verified = models.BooleanField('source vérifiée', default=False)
     collection_method = models.CharField(
         'mode de collecte',
@@ -92,6 +165,53 @@ class Source(models.Model):
             'sans cette note.'
         ),
     )
+    authorization_status = models.CharField(
+        'autorisation de collecte',
+        max_length=20,
+        choices=AUTHORIZATION_CHOICES,
+        default=AUTHORIZATION_UNEXAMINED,
+    )
+    authorization_evidence = models.TextField(
+        'éléments justificatifs',
+        blank=True,
+        help_text='Liens, références d’accord ou extrait des conditions examinées.',
+    )
+    authorized_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name='validée par',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='authorized_sources',
+    )
+    authorized_at = models.DateTimeField(
+        'date de validation',
+        null=True,
+        blank=True,
+    )
+    watch_frequency_hours = models.PositiveIntegerField(
+        'fréquence de surveillance (heures)',
+        default=6,
+        help_text='Fréquence prévue. La valeur initiale est de six heures.',
+    )
+    collection_locked_at = models.DateTimeField(
+        'collecte actuellement verrouillée',
+        null=True,
+        blank=True,
+    )
+    retry_count = models.PositiveIntegerField(
+        'nombre de nouvelles tentatives',
+        default=0,
+    )
+    next_retry_at = models.DateTimeField(
+        'prochaine nouvelle tentative',
+        null=True,
+        blank=True,
+    )
+    last_error = models.TextField(
+        'dernière erreur technique',
+        blank=True,
+    )
     last_collected_at = models.DateTimeField('dernière collecte le', null=True, blank=True)
     last_status = models.CharField('dernier résultat de collecte', max_length=20, blank=True)
     created_at = models.DateTimeField('créée le', auto_now_add=True)
@@ -105,13 +225,14 @@ class Source(models.Model):
     def is_watchable(self):
         """Indique si la veille peut surveiller cette source.
 
-        Trois conditions sont reunies : la source est marquee comme
-        surveillee, elle porte une autorisation ecrite, et son mode de
-        collecte est automatisable. Une source sans autorisation ne
-        collecte jamais, quel que soit le reste.
+        Autorisation, approbation administrative, activation et méthode
+        automatisable sont quatre conditions distinctes. Une source
+        suspendue, refusée ou en erreur ne peut pas être collectée.
         """
         return bool(
             self.is_watched
+            and self.status in (self.STATUS_APPROVED, self.STATUS_ERROR)
+            and self.authorization_status == self.AUTHORIZATION_AUTHORIZED
             and (self.authorization_note or '').strip()
             and self.collection_method in self.WATCHABLE_METHODS
         )
@@ -174,10 +295,29 @@ class OfferQuerySet(models.QuerySet):
 
     def public(self, now=None):
         """Offres visibles sur le site public."""
-        return self.published().not_expired(now)
+        published = self.published().not_expired(now)
+        return published.filter(
+            Q(employment_country__iexact='BF', is_remote=False)
+            | Q(
+                is_remote=True,
+                location_verified=True,
+                remote_accepts_burkina_faso=True,
+            )
+        )
 
 
 class Offer(models.Model):
+    WORK_MODE_ONSITE = 'onsite'
+    WORK_MODE_REMOTE = 'remote'
+    WORK_MODE_HYBRID = 'hybrid'
+    WORK_MODE_UNKNOWN = 'unknown'
+    WORK_MODE_CHOICES = [
+        (WORK_MODE_ONSITE, 'Sur site'),
+        (WORK_MODE_REMOTE, 'À distance'),
+        (WORK_MODE_HYBRID, 'Hybride'),
+        (WORK_MODE_UNKNOWN, 'Non précisé'),
+    ]
+
     EMPLOYER_COMPANY = 'company'
     EMPLOYER_INDIVIDUAL = 'individual'
     EMPLOYER_KIND_CHOICES = [
@@ -216,6 +356,38 @@ class Offer(models.Model):
     category = models.ForeignKey(Category, verbose_name='catégorie', on_delete=models.SET_NULL, null=True, blank=True, related_name='offers')
     source = models.ForeignKey(Source, verbose_name='source de l’offre', on_delete=models.SET_NULL, null=True, blank=True, related_name='offers')
     location = models.CharField('lieu', max_length=200, blank=True)
+    employment_country = models.CharField(
+        'pays de l’emploi',
+        max_length=80,
+        default='BF',
+        db_index=True,
+        help_text='Code pays ou nom du pays. Au lancement, BF = Burkina Faso.',
+    )
+    work_mode = models.CharField(
+        'modalité de travail',
+        max_length=20,
+        choices=WORK_MODE_CHOICES,
+        default=WORK_MODE_UNKNOWN,
+    )
+    is_remote = models.BooleanField(
+        'poste à distance',
+        default=False,
+    )
+    remote_accepts_burkina_faso = models.BooleanField(
+        'télétravail ouvert aux candidats du Burkina Faso',
+        default=False,
+    )
+    remote_eligible_countries = models.JSONField(
+        'pays admissibles au télétravail',
+        default=list,
+        blank=True,
+        help_text='Codes pays autorisant la candidature à distance, par exemple ["BF"].',
+    )
+    location_verified = models.BooleanField(
+        'géographie vérifiée',
+        default=False,
+        help_text='Coche humaine confirmant le pays et les conditions de candidature.',
+    )
     employment_type = models.CharField('type de contrat', max_length=100, blank=True)
     description = models.TextField('description du poste', blank=True)
     missions = models.TextField('missions du poste', blank=True)
@@ -1594,6 +1766,12 @@ class CollectedAnnouncement(models.Model):
         blank=True,
         help_text='Réponse brute de l IA, conservée pour audit.',
     )
+    uncertain_fields = models.JSONField(
+        'champs incertains',
+        default=list,
+        blank=True,
+        help_text='Champs proposés mais invalides ou impossibles à vérifier automatiquement.',
+    )
     ai_provider = models.CharField('fournisseur utilisé', max_length=60, blank=True)
     ai_model = models.CharField('modèle utilisé', max_length=80, blank=True)
     ai_prompt_version = models.CharField('version du prompt', max_length=40, blank=True)
@@ -1841,6 +2019,10 @@ class VeilleRun(models.Model):
     duplicate_count = models.PositiveIntegerField('doublons signalés', default=0)
     error_count = models.PositiveIntegerField('erreurs', default=0)
     message = models.CharField('message', max_length=255, blank=True)
+    retry_count = models.PositiveIntegerField(
+        'nombre de nouvelles tentatives',
+        default=0,
+    )
 
     class Meta:
         verbose_name = 'passage de collecte'

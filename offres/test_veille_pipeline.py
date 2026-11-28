@@ -12,6 +12,8 @@ Ce qui est verifie :
 """
 
 import json
+import socket
+from datetime import timedelta
 from io import StringIO
 from unittest import mock
 
@@ -20,6 +22,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from .models import Category, CollectedAnnouncement, Offer, Source, VeilleRun
+from .management.commands.collect_offers import Command as CollectCommand
 from .veille import collectors, http, pipeline
 
 
@@ -94,12 +97,23 @@ class DraftCreationTestCase(TestCase):
     def setUp(self):
         http.set_delay(0)
         http.clear_robots_cache()
+        self.public_dns = mock.patch.object(
+            http.socket,
+            'getaddrinfo',
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))
+            ],
+        )
+        self.public_dns.start()
+        self.addCleanup(self.public_dns.stop)
         self.source = Source.objects.create(
             name='Emploi du Faso',
             url='https://exemple.test/emplois',
             collection_method=Source.COLLECTION_METHOD_WEB,
             is_watched=True,
             authorization_note='Accord de republication signe.',
+            status=Source.STATUS_APPROVED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
             watch_config={'selector': 'article.offre'},
         )
         self.item = collectors.CollectedItem(
@@ -244,12 +258,23 @@ class DuplicateHandlingTestCase(TestCase):
     def setUp(self):
         http.set_delay(0)
         http.clear_robots_cache()
+        self.public_dns = mock.patch.object(
+            http.socket,
+            'getaddrinfo',
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))
+            ],
+        )
+        self.public_dns.start()
+        self.addCleanup(self.public_dns.stop)
         self.source = Source.objects.create(
             name='Emploi du Faso',
             url='https://exemple.test/emplois',
             collection_method=Source.COLLECTION_METHOD_WEB,
             is_watched=True,
             authorization_note='Accord signe.',
+            status=Source.STATUS_APPROVED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
         )
         self.item = collectors.CollectedItem(
             url='https://exemple.test/offre/1',
@@ -314,12 +339,23 @@ class CollectionRunTestCase(TestCase):
     def setUp(self):
         http.set_delay(0)
         http.clear_robots_cache()
+        self.public_dns = mock.patch.object(
+            http.socket,
+            'getaddrinfo',
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))
+            ],
+        )
+        self.public_dns.start()
+        self.addCleanup(self.public_dns.stop)
         self.source = Source.objects.create(
             name='Emploi du Faso',
             url='https://exemple.test/emplois',
             collection_method=Source.COLLECTION_METHOD_WEB,
             is_watched=True,
             authorization_note='Accord signe.',
+            status=Source.STATUS_APPROVED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
             watch_config={'selector': 'article.offre'},
         )
 
@@ -363,9 +399,54 @@ class CollectionRunTestCase(TestCase):
         self.assertEqual(run.created_count, 0)
         self.assertGreater(run.error_count, 0)
 
+    def test_a_second_collection_is_blocked_while_the_source_is_locked(self):
+        self.source.collection_locked_at = timezone.now()
+        self.source.save(update_fields=['collection_locked_at'])
+
+        with self.assertRaises(pipeline.PipelineBusy):
+            pipeline.collect_and_process(self.source)
+
+    def test_a_failed_collection_is_retried_once(self):
+        import requests
+
+        with mock.patch.object(http.time, 'sleep'):
+            with mock.patch.object(
+                http.requests,
+                'get',
+                side_effect=[
+                    requests.exceptions.ConnectionError('premiere panne'),
+                    requests.exceptions.ConnectionError('deuxieme panne'),
+                ],
+            ):
+                run = pipeline.collect_and_process(self.source)
+
+        self.assertEqual(run.retry_count, 1)
+        self.assertEqual(run.status, VeilleRun.STATUS_FAILURE)
+
 
 class CollectCommandTestCase(TestCase):
     """La commande de collecte."""
+
+    def test_scheduled_source_respects_its_frequency(self):
+        source = Source.objects.create(
+            name='Source quotidienne',
+            url='https://exemple.test/emplois',
+            collection_method=Source.COLLECTION_METHOD_RSS,
+            is_watched=True,
+            authorization_note='Accord signe.',
+            status=Source.STATUS_APPROVED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
+            watch_frequency_hours=24,
+            last_collected_at=timezone.now() - timedelta(hours=2),
+        )
+
+        command = CollectCommand()
+        sources = command._sources({
+            'source': '',
+            'scheduled': True,
+        })
+
+        self.assertNotIn(source, sources)
 
     def test_without_watched_source_it_says_so(self):
         output = StringIO()
@@ -395,6 +476,8 @@ class CollectCommandTestCase(TestCase):
             collection_method=Source.COLLECTION_METHOD_WEB,
             is_watched=True,
             authorization_note='Accord signe.',
+            status=Source.STATUS_APPROVED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
             watch_config={'selector': 'article.offre'},
         )
 

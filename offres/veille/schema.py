@@ -30,7 +30,14 @@ EXTRACT_FIELDS = (
     ('required_education', 'niveau d etudes demande, ou null'),
     ('experience_required', 'experience demandee, ou null'),
     ('location', 'ville ou lieu de l offre, ou null'),
+    ('employment_country', 'code pays de l offre (BF pour le Burkina Faso), ou null'),
+    ('work_mode', 'mode de travail: onsite, remote, hybrid ou unknown, ou null'),
+    ('remote_eligible_countries', 'liste des codes pays autorisant la candidature a distance, ou []'),
     ('employment_type', 'type de contrat ou d opportunite (CDI, CDD, stage, mission...), ou null'),
+    ('salary_min', 'rémunération minimale lorsque le montant est explicitement indiqué, ou null'),
+    ('salary_max', 'rémunération maximale lorsque le montant est explicitement indiqué, ou null'),
+    ('salary_currency', 'devise de la rémunération (XOF, EUR, USD...), ou null'),
+    ('salary_note', 'précision sur la rémunération (mensuel, annuel, selon profil...), ou null'),
     ('published_at', 'date de publication de l annonce au format AAAA-MM-JJ, ou null'),
     ('deadline', 'date limite de candidature au format AAAA-MM-JJ, ou null'),
     ('application_email', 'adresse e-mail de candidature, ou null'),
@@ -53,6 +60,7 @@ TEXT_LIMITS = {
     'required_education': 120,
     'experience_required': 120,
     'location': 200,
+    'employment_country': 80,
     'employment_type': 100,
     'application_email': 254,
     'application_phone': 30,
@@ -60,6 +68,8 @@ TEXT_LIMITS = {
     'application_method': 20,
     'application_url': 200,
     'application_instructions': 20000,
+    'salary_currency': 10,
+    'salary_note': 200,
 }
 
 # Les modes de candidature acceptes : ce sont ceux que l'offre sait
@@ -236,6 +246,96 @@ def clean_application_method(value):
     return ''
 
 
+def clean_country(value):
+    """Normalise un code ou nom de pays sans l'inventer."""
+    if not isinstance(value, str):
+        return ''
+    text = clean_text(value, 80)
+    return text.upper() if re.fullmatch(r'[A-Za-z]{2}', text) else text
+
+
+def clean_work_mode(value):
+    if not isinstance(value, str):
+        return 'unknown'
+    normalized = normalize(value)
+    aliases = {
+        'onsite': 'onsite',
+        'sur site': 'onsite',
+        'sur place': 'onsite',
+        'remote': 'remote',
+        'a distance': 'remote',
+        'distance': 'remote',
+        'hybride': 'hybrid',
+        'hybrid': 'hybrid',
+    }
+    return aliases.get(normalized, 'unknown')
+
+
+def clean_remote_countries(value):
+    if not isinstance(value, list):
+        return []
+    countries = []
+    for item in value:
+        country = clean_country(item)
+        if country and country not in countries:
+            countries.append(country)
+    return countries[:20]
+
+
+def clean_decimal_amount(value):
+    """Extrait un montant décimal uniquement lorsque la valeur est claire."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        if value < 0:
+            return None
+        text = str(value)
+    elif isinstance(value, str):
+        text = value.strip().replace('\u202f', ' ').replace('\xa0', ' ')
+        if text.startswith('-'):
+            return None
+    else:
+        return None
+
+    match = re.search(r'(?<![\d.,])([0-9][0-9\s.,]*[0-9]|[0-9]+)(?![\d.,])', text)
+    if not match:
+        return None
+    amount = match.group(1).strip().replace(' ', '')
+    if ',' in amount and '.' not in amount:
+        amount = amount.replace(',', '.')
+    elif ',' in amount and '.' in amount:
+        if amount.rfind(',') > amount.rfind('.'):
+            amount = amount.replace('.', '').replace(',', '.')
+        else:
+            amount = amount.replace(',', '')
+    try:
+        number = float(amount)
+    except (TypeError, ValueError):
+        return None
+    if number < 0 or not (0 < number <= 999999999999):
+        return None
+    return ('%.2f' % number).rstrip('0').rstrip('.')
+
+
+def clean_currency(value):
+    if not isinstance(value, str):
+        return ''
+    text = value.strip().lower()
+    aliases = {
+        'euro': 'EUR',
+        'euros': 'EUR',
+        'dollar': 'USD',
+        'dollars': 'USD',
+        'franc cfa': 'XOF',
+        'fcfa': 'XOF',
+    }
+    if text in aliases:
+        return aliases[text]
+    currency = re.sub(r'[^A-Za-z]', '', value.strip()).upper()
+    return currency[:10] if len(currency) in (3, 4) else ''
+    return ''
+
+
 def clean_extraction(payload):
     """Valide une reponse d'extraction champ par champ.
 
@@ -260,6 +360,18 @@ def clean_extraction(payload):
             cleaned[key] = clean_phone(raw_value)
         elif key == 'application_method':
             cleaned[key] = clean_application_method(raw_value)
+        elif key == 'employment_country':
+            cleaned[key] = clean_country(raw_value)
+        elif key == 'work_mode':
+            cleaned[key] = clean_work_mode(raw_value)
+        elif key == 'remote_eligible_countries':
+            cleaned[key] = clean_remote_countries(raw_value)
+        elif key in ('salary_min', 'salary_max'):
+            cleaned[key] = clean_decimal_amount(raw_value)
+        elif key == 'salary_currency':
+            cleaned[key] = clean_currency(raw_value)
+        elif key == 'salary_note':
+            cleaned[key] = clean_text(raw_value, TEXT_LIMITS.get(key, 0))
         else:
             cleaned[key] = clean_text(raw_value, TEXT_LIMITS.get(key, 0))
     return cleaned

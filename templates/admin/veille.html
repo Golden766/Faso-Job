@@ -75,6 +75,16 @@
                 <li class="dashboard-feed__item">
                     <span class="dashboard-feed__dot" aria-hidden="true"></span>
                     <div>
+                        <strong>{{ compteurs.annonces_trouvees }} annonce(s) trouvée(s)</strong>
+                        <p>
+                            {{ compteurs.offres_exploitables }} offre(s) exploitable(s)
+                            ont été préparée(s) en brouillon.
+                        </p>
+                    </div>
+                </li>
+                <li class="dashboard-feed__item">
+                    <span class="dashboard-feed__dot" aria-hidden="true"></span>
+                    <div>
                         <strong>{{ compteurs.doublons }} doublon(s) potentiel(s)</strong>
                         <p>Des annonces ressemblent à une offre déjà connue. Confirmez ou écartez : rien n’est supprimé automatiquement.</p>
                     </div>
@@ -89,8 +99,13 @@
                 <li class="dashboard-feed__item">
                     <span class="dashboard-feed__dot" aria-hidden="true"></span>
                     <div>
-                        <strong>{{ compteurs.surveillées }} source(s) surveillée(s)</strong>
-                        <p>{{ compteurs.collectes }} passage(s) de collecte enregistré(s), {{ compteurs.rejetees }} annonce(s) rejetée(s).</p>
+                        <strong>{{ compteurs.actives }} source(s) active(s)</strong>
+                        <p>
+                            {{ compteurs.suspendues }} suspendue(s),
+                            {{ compteurs.en_erreur }} en erreur,
+                            {{ compteurs.pending }} en attente.
+                            {{ compteurs.collectes }} passage(s) enregistré(s).
+                        </p>
                     </div>
                 </li>
             </ul>
@@ -464,19 +479,49 @@
 
         <section class="dashboard-section" aria-labelledby="sources-title">
             <div class="dashboard-section-heading">
-                <h2 id="sources-title">Sources surveillées</h2>
-                <span>Une source n’est surveillée qu’avec une autorisation écrite.</span>
+                <h2 id="sources-title">Sources</h2>
+                <span>Toutes les sources, avec autorisation et état de surveillance.</span>
             </div>
+            <form method="get" class="veille-collect-form">
+                <div class="form-row">
+                    <label for="id_source_status">État :</label>
+                    <select name="source_status" id="id_source_status">
+                        <option value="">Tous les états</option>
+                        {% for value, label in source_status_choices %}
+                            <option value="{{ value }}" {% if source_status_filter == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-row">
+                    <label for="id_source_authorization">Autorisation :</label>
+                    <select name="source_authorization" id="id_source_authorization">
+                        <option value="">Toutes les autorisations</option>
+                        {% for value, label in source_authorization_choices %}
+                            <option value="{{ value }}" {% if source_authorization_filter == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="submit-row">
+                    <input type="submit" value="Filtrer les sources">
+                </div>
+            </form>
             {% if sources_surveillees %}
                 <div class="recent-offers-wrap">
                     <table class="recent-offers activity-table">
                         <thead>
                             <tr>
                                 <th>Source</th>
+                                <th>État</th>
                                 <th>Mode de collecte</th>
                                 <th>Autorisation</th>
+                                <th>Fréquence</th>
+                                <th>Annonces</th>
+                                <th>Exploitable(s)</th>
+                                <th>Doublons</th>
+                                <th>Passages en erreur</th>
                                 <th>Dernière collecte</th>
-                                <th>Résultat</th>
+                                <th>Résultat / motif</th>
+                                <th>Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -485,6 +530,7 @@
                                 <td>
                                     <a href="{% url 'admin:offres_source_change' source.pk %}">{{ source.name }}</a>
                                 </td>
+                                <td>{{ source.get_status_display }}</td>
                                 <td>{{ source.get_collection_method_display|default:"—" }}</td>
                                 <td>
                                     {% if source.authorization_note %}
@@ -493,6 +539,11 @@
                                         <em>Autorisation manquante</em>
                                     {% endif %}
                                 </td>
+                                <td>{{ source.watch_frequency_hours }} h</td>
+                                <td>{{ source.annonce_count }}</td>
+                                <td>{{ source.offre_exploitable_count }}</td>
+                                <td>{{ source.doublon_count }}</td>
+                                <td>{{ source.run_error_count }}</td>
                                 <td>
                                     {% if source.last_collected_at %}
                                         {{ source.last_collected_at|date:"d/m/Y à H:i" }}
@@ -500,7 +551,50 @@
                                         —
                                     {% endif %}
                                 </td>
-                                <td>{{ source.last_status|default:"—" }}</td>
+                                <td>
+                                    {{ source.last_status|default:"—" }}
+                                    {% if source.last_error %}
+                                        <br><small>{{ source.last_error|truncatechars:100 }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if source.status == "suspended" %}
+                                        <form method="post" class="veille-action-form">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="resume_source">
+                                            <input type="hidden" name="source_id" value="{{ source.pk }}">
+                                            <input type="submit" value="Reprendre">
+                                        </form>
+                                    {% elif source.is_watched %}
+                                        <form method="post" class="veille-action-form">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="suspend_source">
+                                            <input type="hidden" name="source_id" value="{{ source.pk }}">
+                                            <input type="text" name="reason" maxlength="500"
+                                                   placeholder="Motif de suspension" aria-label="Motif de suspension">
+                                            <input type="submit" value="Suspendre">
+                                        </form>
+                                    {% else %}
+                                        <form method="post" class="veille-action-form">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="approve_source">
+                                            <input type="hidden" name="source_id" value="{{ source.pk }}">
+                                            <input type="text" name="authorization_note" maxlength="500"
+                                                   placeholder="Autorisation écrite" aria-label="Autorisation écrite">
+                                            <input type="text" name="authorization_evidence" maxlength="1000"
+                                                   placeholder="Preuve / référence" aria-label="Preuve de l’autorisation">
+                                            <input type="submit" value="Approuver">
+                                        </form>
+                                        <form method="post" class="veille-action-form">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="refuse_source">
+                                            <input type="hidden" name="source_id" value="{{ source.pk }}">
+                                            <input type="text" name="reason" maxlength="500"
+                                                   placeholder="Motif du refus" aria-label="Motif du refus">
+                                            <input type="submit" value="Refuser">
+                                        </form>
+                                    {% endif %}
+                                </td>
                             </tr>
                             {% endfor %}
                         </tbody>

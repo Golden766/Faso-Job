@@ -10,6 +10,7 @@ page**.
 """
 
 import json
+import socket
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -121,6 +122,26 @@ class VeillePageContentTest(TestCase):
         self.client.force_login(self.user)
         self.url = reverse('admin-veille')
 
+    def test_the_dashboard_filters_sources_by_status(self):
+        approved = Source.objects.create(
+            name='Source approuvée',
+            status=Source.STATUS_APPROVED,
+        )
+        suspended = Source.objects.create(
+            name='Source suspendue',
+            status=Source.STATUS_SUSPENDED,
+        )
+
+        response = self.client.get(
+            reverse('admin-veille'),
+            {'source_status': Source.STATUS_APPROVED},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        source_rows = list(response.context['sources_surveillees'])
+        self.assertIn(approved, source_rows)
+        self.assertNotIn(suspended, source_rows)
+
     def test_the_six_sections_are_present(self):
         response = self.client.get(self.url)
         content = response.content.decode('utf-8')
@@ -129,7 +150,7 @@ class VeillePageContentTest(TestCase):
         self.assertIn('Centre de veille', content)
         self.assertIn('Doublons potentiels', content)
         self.assertIn('Annonces rejetées', content)
-        self.assertIn('Sources surveillées', content)
+        self.assertIn('Sources', content)
         self.assertIn('Historique des collectes', content)
 
     def test_the_service_state_is_shown(self):
@@ -167,6 +188,15 @@ class VeilleCollectionTest(TestCase):
     def setUp(self):
         http.set_delay(0)
         http.clear_robots_cache()
+        self.public_dns = mock.patch.object(
+            http.socket,
+            'getaddrinfo',
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))
+            ],
+        )
+        self.public_dns.start()
+        self.addCleanup(self.public_dns.stop)
         self.user = get_user_model().objects.create_user(
             username='veilleur',
             password='motdepasse-test-1',
@@ -288,6 +318,8 @@ class VeilleCollectionTest(TestCase):
             collection_method=Source.COLLECTION_METHOD_WEB,
             is_watched=True,
             authorization_note='Accord de republication signe.',
+            status=Source.STATUS_APPROVED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
             watch_config={'selector': 'article.offre'},
         )
 
@@ -330,6 +362,8 @@ class VeilleCollectionTest(TestCase):
             collection_method=Source.COLLECTION_METHOD_WEB,
             is_watched=True,
             authorization_note='Accord signe.',
+            status=Source.STATUS_APPROVED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
             watch_config={'selector': 'article.offre'},
         )
 
@@ -364,6 +398,86 @@ class VeilleCollectionTest(TestCase):
         offer = Offer.objects.get()
         self.assertEqual(offer.status, Offer.STATUS_DRAFT)
         self.assertFalse(offer.is_published)
+
+    def test_a_source_can_be_suspended_and_resumed(self):
+        source = Source.objects.create(
+            name='Source opérationnelle',
+            url='https://exemple.test/emplois',
+            collection_method=Source.COLLECTION_METHOD_RSS,
+            is_watched=True,
+            authorization_note='Accord signé.',
+            status=Source.STATUS_APPROVED,
+            authorization_status=Source.AUTHORIZATION_AUTHORIZED,
+        )
+
+        response = self.client.post(self.url, {
+            'action': 'suspend_source',
+            'source_id': source.pk,
+            'reason': 'Contrôle éditorial en cours.',
+        })
+
+        self.assertEqual(response.status_code, 302)
+        source.refresh_from_db()
+        self.assertEqual(source.status, Source.STATUS_SUSPENDED)
+        self.assertFalse(source.is_watched)
+        self.assertIn('Contrôle', source.last_error)
+
+        response = self.client.post(self.url, {
+            'action': 'resume_source',
+            'source_id': source.pk,
+        })
+
+        self.assertEqual(response.status_code, 302)
+        source.refresh_from_db()
+        self.assertEqual(source.status, Source.STATUS_APPROVED)
+        self.assertTrue(source.is_watched)
+        self.assertEqual(source.last_error, '')
+
+    def test_a_source_can_be_approved_with_evidence(self):
+        source = Source.objects.create(
+            name='Source à approuver',
+            collection_method=Source.COLLECTION_METHOD_RSS,
+        )
+
+        response = self.client.post(self.url, {
+            'action': 'approve_source',
+            'source_id': source.pk,
+            'authorization_note': 'Accord écrit.',
+            'authorization_evidence': 'https://exemple.test/accord',
+        })
+
+        self.assertEqual(response.status_code, 302)
+        source.refresh_from_db()
+        self.assertEqual(source.status, Source.STATUS_APPROVED)
+        self.assertEqual(
+            source.authorization_status,
+            Source.AUTHORIZATION_AUTHORIZED,
+        )
+        self.assertEqual(source.authorization_evidence, 'https://exemple.test/accord')
+        self.assertIsNotNone(source.authorized_by)
+        self.assertIsNotNone(source.authorized_at)
+
+    def test_a_source_can_be_refused_without_being_watched(self):
+        source = Source.objects.create(
+            name='Source à refuser',
+            collection_method=Source.COLLECTION_METHOD_WEB,
+            is_watched=True,
+        )
+
+        response = self.client.post(self.url, {
+            'action': 'refuse_source',
+            'source_id': source.pk,
+            'reason': 'Conditions incompatibles.',
+        })
+
+        self.assertEqual(response.status_code, 302)
+        source.refresh_from_db()
+        self.assertEqual(source.status, Source.STATUS_REFUSED)
+        self.assertEqual(
+            source.authorization_status,
+            Source.AUTHORIZATION_REFUSED,
+        )
+        self.assertFalse(source.is_watched)
 
 
 class VeilleSourceListTest(TestCase):

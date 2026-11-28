@@ -20,6 +20,7 @@ planifiee Windows) sont affichees dans le Centre de veille.
 """
 
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
 
 from offres.models import Source, VeilleRun
 from offres.veille import pipeline
@@ -78,14 +79,21 @@ class Command(BaseCommand):
         total_errors = 0
 
         for source in sources:
-            run = pipeline.collect_and_process(
-                source,
-                triggered_by=(
-                    VeilleRun.TRIGGER_SCHEDULED
-                    if options['scheduled']
-                    else VeilleRun.TRIGGER_MANUAL
-                ),
-            )
+            try:
+                run = pipeline.collect_and_process(
+                    source,
+                    triggered_by=(
+                        VeilleRun.TRIGGER_SCHEDULED
+                        if options['scheduled']
+                        else VeilleRun.TRIGGER_MANUAL
+                    ),
+                )
+            except pipeline.PipelineBusy as error:
+                total_errors += 1
+                self.stdout.write(self.style.WARNING(
+                    '%s : %s' % (source.name, error)
+                ))
+                continue
             total_found += run.found_count
             total_created += run.created_count
             total_duplicates += run.duplicate_count
@@ -123,4 +131,20 @@ class Command(BaseCommand):
             if not queryset.exists():
                 raise CommandError('Aucune source surveillee nommee « %s ».' % nom)
 
-        return [source for source in queryset if source.is_watchable]
+        sources = [source for source in queryset if source.is_watchable]
+        if not options.get('scheduled'):
+            return sources
+
+        now = timezone.now()
+        due_sources = []
+        for source in sources:
+            if source.next_retry_at and source.next_retry_at > now:
+                continue
+            if source.last_collected_at:
+                elapsed_hours = (
+                    (now - source.last_collected_at).total_seconds() / 3600
+                )
+                if elapsed_hours < source.watch_frequency_hours:
+                    continue
+            due_sources.append(source)
+        return due_sources

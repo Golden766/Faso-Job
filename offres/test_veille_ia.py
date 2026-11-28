@@ -22,6 +22,8 @@ from .veille.schema import (
     build_extraction_prompt,
     clean_classification,
     clean_date,
+    clean_decimal_amount,
+    clean_currency,
     clean_email,
     clean_extraction,
     clean_phone,
@@ -142,6 +144,17 @@ class CleaningTestCase(TestCase):
 
         self.assertEqual(len(cleaned['title']), 250)
 
+    def test_salary_amount_is_validated(self):
+        self.assertEqual(clean_decimal_amount('250 000 FCFA'), '250000')
+        self.assertEqual(clean_decimal_amount('1 500 000'), '1500000')
+        self.assertIsNone(clean_decimal_amount('à négocier'))
+        self.assertIsNone(clean_decimal_amount(-100))
+
+    def test_salary_currency_is_validated(self):
+        self.assertEqual(clean_currency('XOF'), 'XOF')
+        self.assertEqual(clean_currency('euro'), 'EUR')
+        self.assertEqual(clean_currency(''), '')
+
 
 class JsonAnswerTestCase(TestCase):
     """La lecture des reponses du service."""
@@ -189,6 +202,10 @@ class ExtractionTestCase(TestCase):
                     'required_education': 'Bac+2',
                     'location': 'Ouagadougou',
                     'employment_type': 'CDI',
+                    'salary_min': '250000',
+                    'salary_max': '350000',
+                    'salary_currency': 'XOF',
+                    'salary_note': 'mensuel',
                     'published_at': '2026-05-02',
                     'deadline': '2026-06-30',
                     'application_email': 'recrutement@exemple.bf',
@@ -211,6 +228,10 @@ class ExtractionTestCase(TestCase):
         self.assertEqual(result.data['deadline'], '2026-06-30')
         self.assertEqual(result.data['application_email'], 'recrutement@exemple.bf')
         self.assertEqual(result.data['application_method'], 'email')
+        self.assertEqual(result.data['salary_min'], '250000')
+        self.assertEqual(result.data['salary_max'], '350000')
+        self.assertEqual(result.data['salary_currency'], 'XOF')
+        self.assertEqual(result.data['salary_note'], 'mensuel')
 
     def test_a_field_the_service_omitted_stays_empty(self):
         adapter = FakeAdapter(answer=json.dumps({'title': 'Assistant comptable'}))
@@ -233,6 +254,22 @@ class ExtractionTestCase(TestCase):
 
         self.assertEqual(result.status, CollectedAnnouncement.EXTRACTION_FAILED)
         self.assertIn('intitule', result.error)
+
+    def test_uncertain_salary_is_reported_and_left_empty(self):
+        adapter = FakeAdapter(answer=json.dumps({
+            'title': 'Assistant comptable',
+            'description': 'Tenir la comptabilité générale.',
+            'salary_min': 'à négocier',
+            'salary_currency': 'devise inconnue',
+        }))
+
+        result = ia.extract_announcement(ANNONCE, adapter=adapter)
+
+        self.assertTrue(result.is_ok)
+        self.assertIsNone(result.data['salary_min'])
+        self.assertEqual(result.data['salary_currency'], '')
+        self.assertIn('salary_min', result.uncertain_fields)
+        self.assertIn('salary_currency', result.uncertain_fields)
 
     def test_the_raw_answer_is_kept_for_audit(self):
         raw = json.dumps({'title': 'Assistant comptable'})

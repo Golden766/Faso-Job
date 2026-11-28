@@ -18,7 +18,9 @@ la liste des offres.
 """
 
 from django.contrib import admin, messages
+from django.db.models import Count, Q
 from django.shortcuts import redirect, render
+from django.utils import timezone
 
 from ..models import (
     CollectedAnnouncement,
@@ -77,6 +79,37 @@ def veille_dashboard_view(request):
 
     adapter = get_adapter()
 
+    status_filter = (request.GET.get('source_status') or '').strip()
+    authorization_filter = (request.GET.get('source_authorization') or '').strip()
+    source_rows = Source.objects.annotate(
+        offre_exploitable_count=Count(
+            'collected_announcements',
+            filter=Q(
+                collected_announcements__status=CollectedAnnouncement.STATUS_DRAFT_CREATED,
+                collected_announcements__offer__isnull=False,
+            ),
+            distinct=True,
+        ),
+        annonce_count=Count(
+            'collected_announcements',
+            distinct=True,
+        ),
+        doublon_count=Count(
+            'collected_announcements',
+            filter=~Q(collected_announcements__duplicate_status=CollectedAnnouncement.DUPLICATE_NONE),
+            distinct=True,
+        ),
+        run_error_count=Count(
+            'veille_runs',
+            filter=Q(veille_runs__status=VeilleRun.STATUS_FAILURE),
+            distinct=True,
+        ),
+    ).order_by('name')
+    if status_filter in dict(Source.STATUS_CHOICES):
+        source_rows = source_rows.filter(status=status_filter)
+    if authorization_filter in dict(Source.AUTHORIZATION_CHOICES):
+        source_rows = source_rows.filter(authorization_status=authorization_filter)
+
     contexte = {
         'title': 'Centre de veille',
         'active_section': 'veille',
@@ -101,7 +134,11 @@ def veille_dashboard_view(request):
             status=CollectedAnnouncement.STATUS_REJECTED
         ).select_related('source')[:20],
         'sources': Source.objects.all().order_by('name'),
-        'sources_surveillees': Source.objects.filter(is_watched=True).order_by('name'),
+        'sources_surveillees': source_rows,
+        'source_status_filter': status_filter,
+        'source_authorization_filter': authorization_filter,
+        'source_status_choices': Source.STATUS_CHOICES,
+        'source_authorization_choices': Source.AUTHORIZATION_CHOICES,
         'runs': VeilleRun.objects.select_related('source').order_by('-started_at')[:20],
         'propositions': SourceProposal.objects.filter(
             status=SourceProposal.STATUS_PENDING
@@ -121,6 +158,13 @@ def veille_dashboard_view(request):
 def _counters():
     """Compteurs affiches en tete de page."""
     return {
+        'offres_exploitables': CollectedAnnouncement.objects.filter(
+            status=CollectedAnnouncement.STATUS_DRAFT_CREATED,
+            offer__isnull=False,
+        ).count(),
+        'annonces_trouvees': CollectedAnnouncement.objects.exclude(
+            raw_content=''
+        ).count(),
         'detectees': CollectedAnnouncement.objects.filter(
             status=CollectedAnnouncement.STATUS_DETECTED
         ).count(),
@@ -138,7 +182,27 @@ def _counters():
         'rejetees': CollectedAnnouncement.objects.filter(
             status=CollectedAnnouncement.STATUS_REJECTED
         ).count(),
-        'surveillees': Source.objects.filter(is_watched=True).count(),
+        'surveillees': sum(
+            1 for source in Source.objects.filter(is_watched=True)
+            if source.is_watchable
+        ),
+        'actives': sum(
+            1 for source in Source.objects.filter(is_watched=True)
+            if source.is_watchable
+        ),
+        'pending': Source.objects.filter(
+            status__in=[
+                Source.STATUS_DISCOVERED,
+                Source.STATUS_TO_REVIEW,
+                Source.STATUS_PENDING,
+            ]
+        ).count(),
+        'suspendues': Source.objects.filter(
+            status=Source.STATUS_SUSPENDED
+        ).count(),
+        'en_erreur': Source.objects.filter(
+            status=Source.STATUS_ERROR
+        ).count(),
         'collectes': VeilleRun.objects.count(),
     }
 
@@ -167,6 +231,14 @@ def _handle_action(request):
         return _set_duplicate(request, CollectedAnnouncement.DUPLICATE_DISMISSED)
     if action == 'mark_reviewed':
         return _mark_reviewed(request)
+    if action == 'suspend_source':
+        return _suspend_source(request)
+    if action == 'resume_source':
+        return _resume_source(request)
+    if action == 'approve_source':
+        return _approve_source(request)
+    if action == 'refuse_source':
+        return _refuse_source(request)
 
     messages.warning(request, 'Action inconnue.')
     return redirect('admin-veille')
@@ -180,16 +252,167 @@ def _collect_source(request):
         return redirect('admin-veille')
 
     if not source.is_watchable:
+        if source.status == Source.STATUS_SUSPENDED:
+            motif = 'la source est suspendue'
+        elif source.status == Source.STATUS_REFUSED:
+            motif = 'la source a été refusée'
+        elif source.status == Source.STATUS_ERROR:
+            motif = 'la source est en erreur technique : %s' % (
+                source.last_error or 'aucun motif détaillé'
+            )
+        elif source.authorization_status != Source.AUTHORIZATION_AUTHORIZED:
+            motif = 'l’autorisation de collecte n’est pas approuvée'
+        elif not (source.authorization_note or '').strip():
+            motif = 'l’autorisation écrite est manquante'
+        elif source.collection_method not in Source.WATCHABLE_METHODS:
+            motif = 'le mode de collecte n’est pas automatisable'
+        else:
+            motif = 'l’approbation administrative ou la surveillance est manquante'
+        messages.error(request, '« %s » ne peut pas être collectée : %s.' % (
+            source.name,
+            motif,
+        ))
+        return redirect('admin-veille')
+
+    try:
+        run = pipeline.collect_and_process(source)
+    except pipeline.PipelineBusy as error:
+        messages.warning(request, str(error))
+        return redirect('admin-veille')
+    tone = messages.ERROR if run.error_count else messages.SUCCESS
+    messages.add_message(request, tone, run.message)
+    return redirect('admin-veille')
+
+
+def _suspend_source(request):
+    """Suspend une source sans supprimer son historique."""
+    source = Source.objects.filter(pk=request.POST.get('source_id')).first()
+    if source is None:
+        messages.error(request, 'Source introuvable.')
+        return redirect('admin-veille')
+
+    source.status = Source.STATUS_SUSPENDED
+    source.is_watched = False
+    source.last_error = (
+        (request.POST.get('reason') or '').strip()
+        or 'Source suspendue par l’équipe éditoriale.'
+    )
+    source.save(update_fields=['status', 'is_watched', 'last_error'])
+    messages.warning(
+        request,
+        '« %s » a été suspendue : aucune collecte automatique ne sera lancée.'
+        % source.name,
+    )
+    return redirect('admin-veille')
+
+
+def _approve_source(request):
+    """Approuve une source et conserve la preuve de validation."""
+    source = Source.objects.filter(pk=request.POST.get('source_id')).first()
+    if source is None:
+        messages.error(request, 'Source introuvable.')
+        return redirect('admin-veille')
+
+    note = (request.POST.get('authorization_note') or '').strip()
+    if not note:
         messages.error(
             request,
-            '« %s » ne peut pas etre collectee : il lui faut un mode de collecte '
-            'automatise et une autorisation ecrite.' % source.name,
+            'Une autorisation écrite est obligatoire pour approuver cette source.',
         )
         return redirect('admin-veille')
 
-    run = pipeline.collect_and_process(source)
-    tone = messages.ERROR if run.error_count else messages.SUCCESS
-    messages.add_message(request, tone, run.message)
+    evidence = (request.POST.get('authorization_evidence') or '').strip()
+    source.status = Source.STATUS_APPROVED
+    source.authorization_status = Source.AUTHORIZATION_AUTHORIZED
+    source.authorization_note = note
+    source.authorization_evidence = evidence or note
+    source.authorized_by = request.user
+    source.authorized_at = timezone.now()
+    source.last_checked_at = timezone.now()
+    source.last_error = ''
+    source.save(update_fields=[
+        'status',
+        'authorization_status',
+        'authorization_note',
+        'authorization_evidence',
+        'authorized_by',
+        'authorized_at',
+        'last_checked_at',
+        'last_error',
+    ])
+    messages.success(
+        request,
+        '« %s » a été approuvée. Vous pouvez maintenant activer sa surveillance.'
+        % source.name,
+    )
+    return redirect('admin-veille')
+
+
+def _refuse_source(request):
+    """Refuse une source et empêche toute collecte automatique."""
+    source = Source.objects.filter(pk=request.POST.get('source_id')).first()
+    if source is None:
+        messages.error(request, 'Source introuvable.')
+        return redirect('admin-veille')
+
+    reason = (request.POST.get('reason') or '').strip()
+    source.status = Source.STATUS_REFUSED
+    source.authorization_status = Source.AUTHORIZATION_REFUSED
+    source.is_watched = False
+    source.last_error = reason or 'Source refusée par l’équipe éditoriale.'
+    source.save(update_fields=[
+        'status',
+        'authorization_status',
+        'is_watched',
+        'last_error',
+    ])
+    messages.warning(
+        request,
+        '« %s » a été refusée : elle ne sera jamais collectée automatiquement.'
+        % source.name,
+    )
+    return redirect('admin-veille')
+
+def _resume_source(request):
+    """Reprise manuelle d'une source approuvée et autorisée."""
+    source = Source.objects.filter(pk=request.POST.get('source_id')).first()
+    if source is None:
+        messages.error(request, 'Source introuvable.')
+        return redirect('admin-veille')
+
+    if (
+        source.authorization_status != Source.AUTHORIZATION_AUTHORIZED
+        or not (source.authorization_note or '').strip()
+    ):
+        messages.error(
+            request,
+            '« %s » ne peut pas être reprise : autorisation écrite ou preuve manquante.'
+            % source.name,
+        )
+        return redirect('admin-veille')
+
+    if source.collection_method not in Source.WATCHABLE_METHODS:
+        messages.error(
+            request,
+            '« %s » ne peut pas être reprise : son mode de collecte n’est pas automatisable.'
+            % source.name,
+        )
+        return redirect('admin-veille')
+
+    source.status = Source.STATUS_APPROVED
+    source.is_watched = True
+    source.last_error = ''
+    source.last_checked_at = timezone.now()
+    source.save(update_fields=[
+        'status',
+        'is_watched',
+        'last_error',
+        'last_checked_at',
+    ])
+    messages.success(
+        request,
+        '« %s » a été remise en surveillance.' % source.name,
+    )
     return redirect('admin-veille')
 
 

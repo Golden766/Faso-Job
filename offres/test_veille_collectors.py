@@ -11,12 +11,16 @@ est verifie :
 - deux annonces identiques ont la meme empreinte.
 """
 
+import socket
 import time
+from io import StringIO
 from unittest import mock
 
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase
 
-from .models import Source
+from .models import CollectedAnnouncement, Offer, Source, VeilleRun
 from .veille import collectors, http
 
 
@@ -100,12 +104,94 @@ class VeilleTestCase(TestCase):
         http.set_delay(0)
         http.clear_robots_cache()
         http._last_request_at = None
+        self.public_dns = mock.patch.object(
+            http.socket,
+            'getaddrinfo',
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))
+            ],
+        )
+        self.public_dns.start()
+        self.addCleanup(self.public_dns.stop)
         self.addCleanup(http.reset_delay)
         self.addCleanup(http.clear_robots_cache)
 
 
 class HttpTestCase(VeilleTestCase):
     """La lecture des pages."""
+
+    def test_private_ip_addresses_are_blocked(self):
+        for url in (
+            'http://127.0.0.1/admin',
+            'http://10.0.0.5/admin',
+            'http://[::1]/admin',
+        ):
+            with self.subTest(url=url):
+                result = http.fetch(url)
+                self.assertFalse(result.is_ok)
+                self.assertTrue(result.blocked)
+                self.assertIn('interdite', result.error.lower())
+
+    def test_private_dns_resolution_is_blocked(self):
+        with mock.patch.object(
+            http.socket,
+            'getaddrinfo',
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('10.0.0.8', 443))
+            ],
+        ):
+            result = http.fetch('https://exemple.test/interne')
+
+        self.assertFalse(result.is_ok)
+        self.assertTrue(result.blocked)
+        self.assertIn('interne', result.error.lower())
+
+    def test_robots_server_error_suspends_collection(self):
+        with mock.patch.object(
+            http.requests,
+            'get',
+            return_value=fake_response('', 503),
+        ):
+            result = http.fetch('https://exemple.test/offre/1')
+
+        self.assertFalse(result.is_ok)
+        self.assertTrue(result.blocked)
+        self.assertIn('suspendue', result.error.lower())
+
+    def test_private_redirect_is_blocked(self):
+        redirect = fake_response('', 302)
+        redirect.headers = {'Location': 'http://127.0.0.1/admin'}
+
+        def get(url, **kwargs):
+            if url.endswith('/robots.txt'):
+                return fake_response('', 404)
+            return redirect
+
+        with mock.patch.object(
+            http.requests,
+            'get',
+            side_effect=get,
+        ):
+            result = http.fetch('https://exemple.test/offre/1')
+
+        self.assertFalse(result.is_ok)
+        self.assertTrue(result.blocked)
+        self.assertIn('redirection', result.error.lower())
+
+    def test_large_document_is_blocked_by_content_length(self):
+        def get(url, **kwargs):
+            if url.endswith('/robots.txt'):
+                return fake_response('', 404)
+            response = fake_response('', 200)
+            response.headers = {'Content-Length': str(http.MAX_CONTENT_BYTES + 1)}
+            return response
+
+        with mock.patch.object(http.requests, 'get', side_effect=get):
+            result = http.fetch('https://exemple.test/offre/1')
+
+        self.assertFalse(result.is_ok)
+        self.assertTrue(result.blocked)
+        self.assertIn('taille', result.error.lower())
 
     def test_a_page_is_read(self):
         with mock.patch.object(http.requests, 'get', return_value=fake_response(PAGE_ANNONCE)):
@@ -387,6 +473,85 @@ class CandidateSelectorTestCase(VeilleTestCase):
         self.assertIn('Assistant comptable', samples.get('article.offre', ''))
 
 
+class RealSourceRecipeTestCase(VeilleTestCase):
+    """Recette réelle sans collecte ni modification de données."""
+
+    def test_recipe_reads_url_and_proposes_selectors(self):
+        output = StringIO()
+
+        with mock.patch.object(
+            http,
+            'fetch',
+            return_value=mock.Mock(
+                is_ok=True,
+                text=PAGE_LISTE,
+                error='',
+            ),
+        ):
+            call_command(
+                'veille_recette',
+                '--url',
+                'https://emploi.exemple.test/offres',
+                stdout=output,
+            )
+
+        report = output.getvalue()
+        self.assertIn('Lisibilité : page lue', report)
+        self.assertIn('article.offre', report)
+        self.assertEqual(CollectedAnnouncement.objects.count(), 0)
+        self.assertEqual(Offer.objects.count(), 0)
+        self.assertEqual(VeilleRun.objects.count(), 0)
+
+    def test_recipe_reads_source_status_without_collecting(self):
+        source = Source.objects.create(
+            name='Source réelle test',
+            url='https://emploi.exemple.test/offres',
+            collection_method=Source.COLLECTION_METHOD_WEB,
+            is_watched=True,
+            status=Source.STATUS_PENDING,
+        )
+        output = StringIO()
+
+        with mock.patch.object(
+            http,
+            'fetch',
+            return_value=mock.Mock(
+                is_ok=True,
+                text=PAGE_LISTE,
+                error='',
+            ),
+        ):
+            call_command(
+                'veille_recette',
+                '--source',
+                source.name,
+                stdout=output,
+            )
+
+        report = output.getvalue()
+        self.assertIn('Source réelle test', report)
+        self.assertIn('En attente de validation', report)
+        self.assertIn('Automatisation autorisée : non', report)
+        self.assertEqual(VeilleRun.objects.count(), 0)
+
+    def test_recipe_refuses_an_unreadable_url(self):
+        with mock.patch.object(
+            http,
+            'fetch',
+            return_value=mock.Mock(
+                is_ok=False,
+                text='',
+                error='Page interdite par robots.txt.',
+            ),
+        ):
+            with self.assertRaises(CommandError):
+                call_command(
+                    'veille_recette',
+                    '--url',
+                    'https://emploi.exemple.test/prive',
+                )
+
+
 class CollectSourceTestCase(VeilleTestCase):
     """La collecte d'une source, selon son mode."""
 
@@ -404,9 +569,16 @@ class CollectSourceTestCase(VeilleTestCase):
         )
 
         with mock.patch.object(
-            http.requests, 'get', return_value=fake_response(PAGE_LISTE)
+            http.socket,
+            'getaddrinfo',
+            return_value=[
+                (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))
+            ],
         ):
-            result = collectors.collect_source(source)
+            with mock.patch.object(
+                http.requests, 'get', return_value=fake_response(PAGE_LISTE)
+            ):
+                result = collectors.collect_source(source)
 
         self.assertEqual(result.count, 2)
         self.assertEqual(result.errors, [])
