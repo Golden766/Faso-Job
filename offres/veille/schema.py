@@ -27,6 +27,7 @@ EXTRACT_FIELDS = (
     ('description', 'description generale de l offre, ou null'),
     ('missions', 'missions et taches demandees, ou null'),
     ('required_profile', 'profil recherche, ou null'),
+    ('required_skills', 'competences techniques ou savoir-faire exiges, ou null'),
     ('required_education', 'niveau d etudes demande, ou null'),
     ('experience_required', 'experience demandee, ou null'),
     ('location', 'ville ou lieu de l offre, ou null'),
@@ -34,18 +35,22 @@ EXTRACT_FIELDS = (
     ('work_mode', 'mode de travail: onsite, remote, hybrid ou unknown, ou null'),
     ('remote_eligible_countries', 'liste des codes pays autorisant la candidature a distance, ou []'),
     ('employment_type', 'type de contrat ou d opportunite (CDI, CDD, stage, mission...), ou null'),
+    ('employer_kind', 'type d employeur: company (entreprise) ou individual (particulier), ou null'),
     ('salary_min', 'rémunération minimale lorsque le montant est explicitement indiqué, ou null'),
     ('salary_max', 'rémunération maximale lorsque le montant est explicitement indiqué, ou null'),
     ('salary_currency', 'devise de la rémunération (XOF, EUR, USD...), ou null'),
     ('salary_note', 'précision sur la rémunération (mensuel, annuel, selon profil...), ou null'),
+    ('schedule', 'horaires de travail (jours, heures, temps partiel...), ou null'),
     ('published_at', 'date de publication de l annonce au format AAAA-MM-JJ, ou null'),
     ('deadline', 'date limite de candidature au format AAAA-MM-JJ, ou null'),
+    ('deadline_time', 'heure limite de candidature au format HH:MM, ou null'),
     ('application_email', 'adresse e-mail de candidature, ou null'),
     ('application_phone', 'numero de telephone de candidature, ou null'),
     ('whatsapp_number', 'numero WhatsApp de candidature, ou null'),
     ('application_method', 'mode de candidature, ou null'),
     ('application_url', 'lien de candidature, ou null'),
     ('application_instructions', 'autres modalites de candidature, ou null'),
+    ('required_documents', 'liste des pieces a fournir pour candidater (CV, lettre, diplome...), ou null'),
 )
 
 # Longueur maximale de chaque champ. Les limites reprennent celles des
@@ -57,19 +62,43 @@ TEXT_LIMITS = {
     'description': 20000,
     'missions': 20000,
     'required_profile': 20000,
+    'required_skills': 20000,
     'required_education': 120,
     'experience_required': 120,
     'location': 200,
     'employment_country': 80,
     'employment_type': 100,
+    'employer_kind': 20,
     'application_email': 254,
     'application_phone': 30,
     'whatsapp_number': 30,
     'application_method': 20,
     'application_url': 200,
     'application_instructions': 20000,
+    'required_documents': 20000,
     'salary_currency': 10,
     'salary_note': 200,
+    'schedule': 120,
+}
+
+# Types d'employeur acceptes par l'offre. Le modele peut rendre le
+# libelle ou le code : les deux sont reconnus.
+EMPLOYER_KIND_ALIASES = {
+    'company': 'company',
+    'entreprise': 'company',
+    'societe': 'company',
+    'organization': 'company',
+    'organisation': 'company',
+    'ong': 'company',
+    'association': 'company',
+    'institution': 'company',
+    'public': 'company',
+    'individual': 'individual',
+    'particulier': 'individual',
+    'particuliere': 'individual',
+    'menage': 'individual',
+    'famille': 'individual',
+    'personne': 'individual',
 }
 
 # Les modes de candidature acceptes : ce sont ceux que l'offre sait
@@ -246,6 +275,57 @@ def clean_application_method(value):
     return ''
 
 
+def clean_employer_kind(value):
+    """Ramene le type d'employeur a l'une des valeurs de l'offre."""
+    if not isinstance(value, str):
+        return ''
+    text = normalize(value)
+    if not text:
+        return ''
+    return EMPLOYER_KIND_ALIASES.get(text, '')
+
+
+def clean_time(value):
+    """Lit une heure et la rend au format HH:MM.
+
+    Seules les heures completes sont acceptees : une heure sans minutes
+    reste ambigue et n'est pas devinee. Une heure inventee ferait
+    expirer une offre au mauvais moment.
+    """
+    if not isinstance(value, str):
+        return ''
+    text = value.strip()
+    if not text:
+        return ''
+
+    match = re.search(
+        r'(?<!\d)([01]?\d|2[0-3])\s*(?:h|:)\s*([0-5]\d)(?!\d)',
+        text.lower(),
+    )
+    if not match:
+        return ''
+    hour, minute = match.groups()
+    return '%02d:%02d' % (int(hour), int(minute))
+
+
+def clean_text_or_list(value, limit=0):
+    """Nettoie un texte, ou une liste de textes mise bout a bout.
+
+    Les competences et les documents sont parfois rendus sous forme de
+    liste : chaque element est conserve, l'ordre de l'annonce est garde.
+    Une valeur d'un autre type reste vide.
+    """
+    if isinstance(value, (list, tuple)):
+        parts = []
+        for item in value:
+            if isinstance(item, str):
+                text = clean_text(item)
+                if text:
+                    parts.append(text)
+        return clean_text('\n'.join(parts), limit)
+    return clean_text(value, limit)
+
+
 def clean_country(value):
     """Normalise un code ou nom de pays sans l'inventer."""
     if not isinstance(value, str):
@@ -352,6 +432,8 @@ def clean_extraction(payload):
         raw_value = payload.get(key)
         if key == 'published_at' or key == 'deadline':
             cleaned[key] = clean_date(raw_value)
+        elif key == 'deadline_time':
+            cleaned[key] = clean_time(raw_value)
         elif key == 'application_email':
             cleaned[key] = clean_email(raw_value)
         elif key == 'application_url':
@@ -360,6 +442,8 @@ def clean_extraction(payload):
             cleaned[key] = clean_phone(raw_value)
         elif key == 'application_method':
             cleaned[key] = clean_application_method(raw_value)
+        elif key == 'employer_kind':
+            cleaned[key] = clean_employer_kind(raw_value)
         elif key == 'employment_country':
             cleaned[key] = clean_country(raw_value)
         elif key == 'work_mode':
@@ -370,8 +454,10 @@ def clean_extraction(payload):
             cleaned[key] = clean_decimal_amount(raw_value)
         elif key == 'salary_currency':
             cleaned[key] = clean_currency(raw_value)
-        elif key == 'salary_note':
-            cleaned[key] = clean_text(raw_value, TEXT_LIMITS.get(key, 0))
+        elif key in ('required_skills', 'required_documents'):
+            cleaned[key] = clean_text_or_list(
+                raw_value, TEXT_LIMITS.get(key, 0)
+            )
         else:
             cleaned[key] = clean_text(raw_value, TEXT_LIMITS.get(key, 0))
     return cleaned
@@ -428,8 +514,14 @@ def parse_json_answer(raw):
     return payload
 
 
-def build_extraction_prompt(content):
-    """Construit la demande d'extraction."""
+def build_extraction_prompt(content, structured=None, section_hint=''):
+    """Construit la demande d'extraction.
+
+    `structured` contient les informations deja publiees par le site au
+    format Schema.org `JobPosting`. Elles sont montrees au modele comme
+    une source de reference : elles ne remplacent pas l'annonce, elles
+    evitent de perdre une information que le site declare clairement.
+    """
     from ..models import Offer
 
     lines = []
@@ -443,10 +535,34 @@ def build_extraction_prompt(content):
     if application_lines:
         application_lines.append('  - "" : mode non precise')
 
+    structured_block = ''
+    if structured:
+        structured_lines = []
+        for key, value in structured.items():
+            if value in (None, '', [], {}):
+                continue
+            if isinstance(value, (list, tuple)):
+                value = ' ; '.join(str(item) for item in value)
+            structured_lines.append('%s : %s' % (key, value))
+        if structured_lines:
+            structured_block = (
+                '\n<donnees_structurees_du_site>\n%s\n'
+                '</donnees_structurees_du_site>\n'
+                % '\n'.join(structured_lines)
+            )
+
+    hint_block = ''
+    if section_hint:
+        hint_block = (
+            '\n<sections_reperees>\n%s\n</sections_reperees>\n'
+            % section_hint.strip()
+        )
+
     return (
         'Voici une annonce d emploi. Analyse-la et rends les informations '
         'qu elle contient.\n\n'
-        '<annonce>\n%s\n</annonce>\n\n'
+        '<annonce>\n%s\n</annonce>\n'
+        '%s%s\n'
         'Rends un objet JSON qui contient exactement les cles suivantes, dans '
         'cet ordre, et rien d autre :\n%s\n\n'
         'Regles :\n'
@@ -455,10 +571,23 @@ def build_extraction_prompt(content):
         '- Si une information est ecrite de facon vague, garde le texte '
         'tel quel, ne le reformule pas.\n'
         '- Une date s ecrit AAAA-MM-JJ. Si le jour est ambigu, mets null.\n'
+        '- Une heure limite s ecrit HH:MM. Si l heure est ambigue, mets null.\n'
+        '- Garde les missions, les competences et les documents demandes '
+        'dans des champs separes. Ne recopie pas la liste des documents '
+        'dans les missions.\n'
+        '- required_documents contient uniquement les pieces a fournir '
+        'pour candidater (CV, lettre de motivation, diplome...).\n'
+        '- required_skills contient les competences et savoir-faire exiges, '
+        'pas les diplomes ni les documents.\n'
+        '- application_url est le lien de candidature. Ce n est jamais '
+        'l adresse de la page d annonce elle-meme.\n'
+        '- Le type d employeur est company ou individual, sinon null.\n'
         '- Le mode de candidature est l un de ceux-ci :\n%s\n'
         '- Reponds uniquement avec l objet JSON, sans texte autour.'
         % (
             content.strip(),
+            structured_block,
+            hint_block,
             '\n'.join(lines),
             '\n'.join(application_lines),
         )

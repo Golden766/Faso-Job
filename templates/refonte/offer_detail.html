@@ -249,10 +249,19 @@
             </section>
         {% endif %}
 
-        {% if offer.required_profile %}
+        {% if offer.required_profile or offer.required_skills or offer.required_education %}
             <section class="fj-panel" aria-labelledby="profile-title">
                 <h2 class="fj-h3" id="profile-title">Profil recherché</h2>
-                <div class="fj-prose">{{ offer.required_profile|linebreaks }}</div>
+                {% if offer.required_profile %}
+                    <div class="fj-prose">{{ offer.required_profile|linebreaks }}</div>
+                {% endif %}
+                {% if offer.required_skills %}
+                    <h3 class="fj-h4">Compétences demandées</h3>
+                    <div class="fj-prose">{{ offer.required_skills|linebreaks }}</div>
+                {% endif %}
+                {% if offer.required_education %}
+                    <p><strong>Niveau d’études :</strong> {{ offer.required_education }}</p>
+                {% endif %}
             </section>
         {% endif %}
 
@@ -282,7 +291,13 @@
                             </span>
                             {% if offer.source.url %}
                                 <a class="fj-link" href="{{ offer.source.url }}" target="_blank" rel="noopener noreferrer">
-                                    Consulter la publication source
+                                    Voir le site source
+                                    {% include "refonte/partials/icon.html" with name="external-link" extra_class="fj-icon--sm" %}
+                                </a>
+                            {% endif %}
+                            {% if offer.source_url %}
+                                <a class="fj-link" href="{{ offer.source_url }}" target="_blank" rel="noopener noreferrer">
+                                    Consulter l’annonce originale
                                     {% include "refonte/partials/icon.html" with name="external-link" extra_class="fj-icon--sm" %}
                                 </a>
                             {% endif %}

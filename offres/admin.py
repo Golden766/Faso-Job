@@ -544,7 +544,7 @@ class OfferAdmin(FasoJobModelAdmin):
         'is_employer_verified',
         'quarantine_reason',
     )
-    search_fields = ('title', 'company_name', 'location')
+    search_fields = ('title', 'company_name', 'location', 'source_url')
     prepopulated_fields = {'slug': ('title',)}
     actions = [
         mark_pending_review,
@@ -699,9 +699,9 @@ class OfferAdmin(FasoJobModelAdmin):
         )
 
     fieldsets = (
-        ('Informations principales', {'fields': ('title', 'slug', 'company_name', 'employer_kind', 'category', 'source', 'location', 'employment_type', 'employment_country', 'work_mode', 'is_remote', 'remote_eligible_countries', 'remote_accepts_burkina_faso', 'location_verified')}),
+        ('Informations principales', {'fields': ('title', 'slug', 'company_name', 'employer_kind', 'category', 'source', 'source_url', 'location', 'employment_type', 'employment_country', 'work_mode', 'is_remote', 'remote_eligible_countries', 'remote_accepts_burkina_faso', 'location_verified')}),
         ('Description et rémunération', {'fields': ('description', 'salary_min', 'salary_max', 'salary_currency', 'salary_note', 'experience_required', 'deadline', 'deadline_time', 'schedule')}),
-        ('Missions et profil recherché', {'fields': ('missions', 'required_profile', 'required_education')}),
+        ('Missions et profil recherché', {'fields': ('missions', 'required_profile', 'required_skills', 'required_education')}),
         ('Candidature', {'fields': ('application_method', 'application_url', 'application_email', 'whatsapp_number', 'application_phone', 'application_instructions', 'required_documents')}),
         ('Publication et disponibilité', {'fields': ('status', 'is_published', 'is_available', 'published_at', 'availability_confirmed_at')}),
         ('Vérifications', {'fields': ('is_source_confirmed', 'is_employer_verified')}),
@@ -1288,6 +1288,7 @@ class CollectedAnnouncementAdmin(FasoJobModelAdmin):
         'source_published_at',
         'extraction_status',
         'extracted_data',
+        'uncertain_fields',
         'ai_provider',
         'ai_model',
         'ai_prompt_version',

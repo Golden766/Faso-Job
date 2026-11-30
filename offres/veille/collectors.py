@@ -25,7 +25,7 @@ from xml.etree import ElementTree
 
 from bs4 import BeautifulSoup
 
-from . import http
+from . import http, page_content
 from .schema import normalize
 
 logger = logging.getLogger(__name__)
@@ -38,14 +38,36 @@ class CollectedItem:
     """Annonce trouvee, avant analyse.
 
     Elle porte le texte brut et son adresse : c'est la matiere qui sera
-    ensuite analysee et confrontee aux doublons.
+    ensuite analysee et confrontee aux doublons. L'adresse demandee est
+    conservee telle quelle ; l'adresse finale et l'adresse canonique
+    sont notees a part pour la tracabilite.
     """
 
-    def __init__(self, url='', title='', text='', published_at=None):
+    def __init__(
+        self,
+        url='',
+        title='',
+        text='',
+        published_at=None,
+        final_url='',
+        canonical_url='',
+        structured_data=None,
+        limitations=None,
+        site_name='',
+        paywalled=False,
+        js_required=False,
+    ):
         self.url = url
         self.title = title
         self.text = text
         self.published_at = published_at
+        self.final_url = final_url or url
+        self.canonical_url = canonical_url
+        self.structured_data = structured_data or {}
+        self.limitations = limitations or []
+        self.site_name = site_name
+        self.paywalled = paywalled
+        self.js_required = js_required
 
     @property
     def content_hash(self):
@@ -163,17 +185,58 @@ def collect_text(text, url='', title=''):
 
 
 def collect_url(url, delay=None):
-    """Lit une page d'annonce et la renvoie."""
+    """Lit une page d'annonce et la renvoie.
+
+    Le contenu de l'annonce est isole des menus et publicites. Les
+    donnees structurees Schema.org sont conservees a part. L'adresse
+    demandee reste l'adresse d'origine, meme si le site redirige.
+    """
     result = CollectionResult()
     fetch = http.fetch(url, delay=delay)
     if not fetch.is_ok:
         result.add_error(fetch.error or 'Page illisible.')
         return result
-    title, text = _page_title_and_text(fetch.text)
-    if not text:
-        result.add_error('La page ne contient aucun texte lisible.')
+
+    content = page_content.extract_page_content(
+        fetch.text, url=url, final_url=fetch.url
+    )
+
+    if not content.is_readable:
+        detail = ' '.join(content.limitations)
+        result.add_error(
+            detail or 'La page ne contient aucun texte lisible.'
+        )
         return result
-    result.add_item(CollectedItem(url=url, title=title, text=text))
+
+    if content.paywalled and len(content.text) < 500:
+        result.add_error(
+            'La page est reservee aux abonnes : le contenu public est trop '
+            'court pour analyser l annonce. Aucun contournement n a ete '
+            'tente.'
+        )
+        return result
+
+    if content.js_required and len(content.text) < 200:
+        result.add_error(
+            'La page est construite en JavaScript : son texte lisible est '
+            'insuffisant. Un navigateur sans interface serait necessaire.'
+        )
+        return result
+
+    result.add_item(
+        CollectedItem(
+            url=url,
+            title=content.title,
+            text=content.text,
+            final_url=fetch.url,
+            canonical_url=content.canonical_url,
+            structured_data=content.structured,
+            limitations=content.limitations,
+            site_name=content.site_name,
+            paywalled=content.paywalled,
+            js_required=content.js_required,
+        )
+    )
     return result
 
 

@@ -207,11 +207,53 @@
                                         {{ annonce.source_name }} — collectée le {{ annonce.collected_at|date:"d/m/Y à H:i" }}
                                         {% if annonce.duplicate_status != "none" %} · doublon signalé{% endif %}
                                     </p>
+                                    <p class="dashboard-feed__meta">
+                                        {% if annonce.source_url %}
+                                            <a href="{{ annonce.source_url }}" rel="noopener nofollow" target="_blank">Annonce originale</a>
+                                        {% endif %}
+                                        {% if annonce.offer.application_url and annonce.offer.application_url != annonce.source_url %}
+                                            · <a href="{{ annonce.offer.application_url }}" rel="noopener nofollow" target="_blank">Lien de candidature</a>
+                                        {% endif %}
+                                    </p>
                                     <p>
                                         <a href="{% url 'admin:offres_offer_change' annonce.offer.pk %}">
                                             Ouvrir le brouillon
                                         </a>
+                                        · <a href="{% url 'admin:offres_collectedannouncement_change' annonce.pk %}">
+                                            Voir la trace complète
+                                        </a>
                                     </p>
+                                    <details>
+                                        <summary>Comparer l’annonce et les propositions de l’IA</summary>
+                                        <div>
+                                            <p><strong>Site source :</strong> {{ annonce.source_name }}</p>
+                                            {% if annonce.source_url %}
+                                                <p><strong>Lien original :</strong> <a href="{{ annonce.source_url }}" rel="noopener nofollow" target="_blank">{{ annonce.source_url }}</a></p>
+                                            {% endif %}
+                                            {% if annonce.offer.application_url %}
+                                                <p><strong>Lien de candidature :</strong> <a href="{{ annonce.offer.application_url }}" rel="noopener nofollow" target="_blank">{{ annonce.offer.application_url }}</a></p>
+                                            {% endif %}
+                                            {% if annonce.uncertain_fields %}
+                                                <p><strong>Champs incertains :</strong> {{ annonce.uncertain_fields|join:", " }}</p>
+                                            {% endif %}
+                                            {% if annonce.error_message %}
+                                                <p><strong>Erreur :</strong> {{ annonce.error_message }}</p>
+                                            {% endif %}
+                                            <h4>Champs proposés après nettoyage</h4>
+                                            <dl>
+                                                {% for key, value in annonce.extracted_data.fields.items %}
+                                                    {% if value %}
+                                                        <dt>{{ key }}</dt>
+                                                        <dd>{{ value|linebreaksbr }}</dd>
+                                                    {% endif %}
+                                                {% empty %}
+                                                    <dd>Aucun champ extrait.</dd>
+                                                {% endfor %}
+                                            </dl>
+                                            <h4>Texte original conservé</h4>
+                                            <pre>{{ annonce.raw_content }}</pre>
+                                        </div>
+                                    </details>
                                 </div>
                             </li>
                         {% endfor %}

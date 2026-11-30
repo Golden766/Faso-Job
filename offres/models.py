@@ -355,6 +355,15 @@ class Offer(models.Model):
     employer_kind = models.CharField('type d’employeur', max_length=20, choices=EMPLOYER_KIND_CHOICES, default=EMPLOYER_COMPANY)
     category = models.ForeignKey(Category, verbose_name='catégorie', on_delete=models.SET_NULL, null=True, blank=True, related_name='offers')
     source = models.ForeignKey(Source, verbose_name='source de l’offre', on_delete=models.SET_NULL, null=True, blank=True, related_name='offers')
+    source_url = models.URLField(
+        'lien de l’annonce originale',
+        max_length=500,
+        blank=True,
+        help_text=(
+            'Adresse exacte de l’annonce d’origine. À ne pas confondre '
+            'avec le lien de candidature.'
+        ),
+    )
     location = models.CharField('lieu', max_length=200, blank=True)
     employment_country = models.CharField(
         'pays de l’emploi',
@@ -392,6 +401,7 @@ class Offer(models.Model):
     description = models.TextField('description du poste', blank=True)
     missions = models.TextField('missions du poste', blank=True)
     required_profile = models.TextField('profil recherché', blank=True)
+    required_skills = models.TextField('compétences requises', blank=True)
     required_education = models.CharField(
         'niveau d’études demandé',
         max_length=120,
@@ -842,6 +852,7 @@ class OfferSubmission(models.Model):
             deadline_time=self.deadline_time,
             schedule=self.schedule,
             source=source,
+            source_url=self.source_url,
             application_method=self.application_method,
             application_url=self.application_url,
             application_email=self.application_email,
@@ -1726,7 +1737,7 @@ class CollectedAnnouncement(models.Model):
         related_name='collected_announcements',
     )
     source_name = models.CharField('nom de la source', max_length=200)
-    source_url = models.URLField('adresse originale', blank=True)
+    source_url = models.URLField('adresse originale', max_length=500, blank=True)
     collection_method = models.CharField(
         'méthode de collecte',
         max_length=20,

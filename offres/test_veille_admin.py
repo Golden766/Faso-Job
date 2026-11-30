@@ -159,6 +159,40 @@ class VeillePageContentTest(TestCase):
 
         self.assertIn('Aucun service d’intelligence artificielle configuré', content)
 
+    def test_the_reviewer_can_compare_the_ad_and_the_extraction(self):
+        offer = Offer.objects.create(
+            title='Charge de projets',
+            slug='charge-de-projets',
+            company_name='Entreprise Exemple',
+            status=Offer.STATUS_DRAFT,
+            source_url='https://emploisburkina.bf/offres/1',
+            application_url='https://emploisburkina.bf/candidater/1',
+        )
+        CollectedAnnouncement.objects.create(
+            source_name='Emplois Burkina',
+            source_url='https://emploisburkina.bf/offres/1',
+            raw_content='Texte original de l annonce avec ses missions.',
+            status=CollectedAnnouncement.STATUS_DRAFT_CREATED,
+            extraction_status=CollectedAnnouncement.EXTRACTION_DONE,
+            offer=offer,
+            uncertain_fields=['salary_min'],
+            extracted_data={
+                'fields': {
+                    'title': 'Charge de projets',
+                    'missions': 'Piloter les projets.',
+                },
+            },
+        )
+
+        response = self.client.get(self.url)
+        content = response.content.decode('utf-8')
+
+        self.assertIn('Comparer l’annonce et les propositions de l’IA', content)
+        self.assertIn('Texte original de l annonce', content)
+        self.assertIn('Champs incertains', content)
+        self.assertIn('Lien de candidature', content)
+        self.assertIn('Voir la trace complète', content)
+
     def test_the_secret_key_is_never_shown(self):
         """La cle du service ne doit jamais apparaitre dans la page."""
         with self.settings(AI_API_KEY='une-cle-secrete-de-test'):
@@ -293,6 +327,88 @@ class VeilleCollectionTest(TestCase):
             CollectedAnnouncement.objects.get().source_url,
             'https://exemple.test/offre/1',
         )
+
+    def test_a_pasted_link_creates_a_site_source_without_watching_it(self):
+        with mock.patch.object(
+            http.requests,
+            'get',
+            return_value=fake_response(
+                '<html><body><h1>Charge de projets</h1>'
+                '<p>Pilotage de projets au siege de Ouagadougou.</p></body></html>'
+            ),
+        ):
+            with mock.patch(
+                'offres.veille.pipeline.ia.extract_announcement'
+            ) as extraction:
+                extraction.return_value = mock.Mock(
+                    is_ok=True, data=RETOUR_IA, raw='{}', provider='faux',
+                    model='modele-de-test', error='', uncertain_fields=[],
+                )
+                with mock.patch(
+                    'offres.veille.pipeline.ia.classify_announcement'
+                ) as classification:
+                    classification.return_value = mock.Mock(
+                        is_ok=True, data={'category': ''}, error=''
+                    )
+                    self.client.post(self.url, {
+                        'action': 'collect_url',
+                        'url': 'https://emploisburkina.bf/offres/charge-projets',
+                    })
+
+        source = Source.objects.get()
+        self.assertEqual(source.name, 'Emplois Burkina')
+        self.assertEqual(source.url, 'https://emploisburkina.bf/')
+        self.assertFalse(source.is_watched)
+        self.assertEqual(source.status, Source.STATUS_TO_REVIEW)
+
+        announcement = CollectedAnnouncement.objects.get()
+        self.assertEqual(announcement.source, source)
+        self.assertEqual(
+            announcement.source_url,
+            'https://emploisburkina.bf/offres/charge-projets',
+        )
+        self.assertEqual(announcement.offer.source, source)
+        self.assertEqual(
+            announcement.offer.source_url,
+            'https://emploisburkina.bf/offres/charge-projets',
+        )
+
+    def test_a_pasted_link_reuses_the_source_of_the_same_domain(self):
+        existing = Source.objects.create(
+            name='Emplois Burkina',
+            url='https://emploisburkina.bf/',
+            collection_method=Source.COLLECTION_METHOD_WEB,
+            is_watched=True,
+        )
+
+        with mock.patch.object(
+            http.requests,
+            'get',
+            return_value=fake_response(
+                '<html><body><h1>Charge de projets</h1>'
+                '<p>Pilotage de projets au siege de Ouagadougou.</p></body></html>'
+            ),
+        ):
+            with mock.patch(
+                'offres.veille.pipeline.ia.extract_announcement'
+            ) as extraction:
+                extraction.return_value = mock.Mock(
+                    is_ok=True, data=RETOUR_IA, raw='{}', provider='faux',
+                    model='modele-de-test', error='', uncertain_fields=[],
+                )
+                with mock.patch(
+                    'offres.veille.pipeline.ia.classify_announcement'
+                ) as classification:
+                    classification.return_value = mock.Mock(
+                        is_ok=True, data={'category': ''}, error=''
+                    )
+                    self.client.post(self.url, {
+                        'action': 'collect_url',
+                        'url': 'https://emploisburkina.bf/offres/autre-post',
+                    })
+
+        self.assertEqual(Source.objects.count(), 1)
+        self.assertEqual(CollectedAnnouncement.objects.get().source, existing)
 
     def test_a_source_without_authorization_is_not_collected(self):
         source = Source.objects.create(

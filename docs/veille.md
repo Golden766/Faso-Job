@@ -24,7 +24,7 @@ Collecte  →  Conservation  →  Extraction IA  →  Classement  →  Doublons 
 |---|---|---|
 | **Collecte** | La page ou le texte est récupéré | `offres/veille/http.py`, `offres/veille/collectors.py` |
 | **Conservation** | Une ligne est écrite avec la provenance et le contenu original | `offres/models.py` → `CollectedAnnouncement` |
-| **Extraction IA** | Les 16 informations disponibles sont extraites et vérifiées | `offres/veille/ia.py`, `offres/veille/schema.py` |
+| **Extraction IA** | Les informations disponibles sont extraites et vérifiées | `offres/veille/ia.py`, `offres/veille/schema.py` |
 | **Classement** | L'annonce est classée dans une catégorie **qui existe déjà** | `offres/veille/ia.py` |
 | **Doublons** | Le catalogue est passé en revue | `offres/veille/dedup.py` |
 | **Brouillon** | Une offre est créée en statut `draft` | `offres/veille/pipeline.py` |
@@ -359,11 +359,12 @@ l’erreur soit conservée dans l’historique de la source.
 | `CollectedAnnouncement` | la trace de chaque annonce collectée |
 | `VeilleRun` | l'historique des passages de collecte |
 | `Source` | cinq champs ajoutés : mode de collecte, surveillance, paramètres, autorisation, dernier résultat |
-| `Offer` | trois champs ajoutés : `missions`, `required_profile`, `required_education` |
+| `Offer` | `missions`, `required_profile`, `required_skills`, `required_education`, `source_url` |
 
 ### Migration
 
-`offres/migrations/0018_offer_missions_offer_required_education_and_more.py`
+- `offres/migrations/0018_offer_missions_offer_required_education_and_more.py`
+- `offres/migrations/0027_offer_required_skills_source_url.py`
 
 ### Code
 
@@ -371,11 +372,13 @@ l’erreur soit conservée dans l’historique de la source.
 |---|---|
 | `offres/veille/http.py` | la seule sortie réseau : délai, `robots.txt`, erreurs |
 | `offres/veille/collectors.py` | les quatre méthodes de collecte |
+| `offres/veille/page_content.py` | isole le contenu de l'annonce, lit `JobPosting`, signale paywall et JavaScript |
+| `offres/veille/sections.py` | reconnaît les rubriques des sites et sépare missions, compétences et documents |
 | `offres/veille/ia.py` | le client du service d'IA et l'orchestration des appels |
 | `offres/veille/schema.py` | le contrat d'extraction, les prompts, la validation |
 | `offres/veille/dedup.py` | le rapprochement avec le catalogue |
 | `offres/veille/pipeline.py` | le parcours complet, de la collecte au brouillon |
-| `offres/veille/admin_views.py` | le Centre de veille |
+| `offres/veille/admin_views.py` | le Centre de veille et l'identification de la source d'un lien collé |
 | `offres/veille/scheduling.py` | les instructions de planification |
 | `offres/veille/decouverte.py` | la verification des adresses proposees |
 | `offres/veille/decouverte_ia.py` | les propositions du modele et le moteur de recherche |
@@ -388,6 +391,7 @@ l’erreur soit conservée dans l’historique de la source.
 | `offres/test_veille.py` | les modèles et les règles de publication |
 | `offres/test_veille_ia.py` | l'extraction, la validation, le transport |
 | `offres/test_veille_collectors.py` | les collecteurs, le délai, `robots.txt` |
+| `offres/test_veille_page_content.py` | contenu principal, `JobPosting`, rubriques, paywall, JavaScript |
 | `offres/test_veille_dedup.py` | le rapprochement et les motifs |
 | `offres/test_veille_pipeline.py` | le parcours complet, de la collecte au brouillon |
 | `offres/test_veille_admin.py` | le Centre de veille et ses actions |
@@ -395,3 +399,95 @@ l’erreur soit conservée dans l’historique de la source.
 | `offres/test_veille_decouverte_admin.py` | la decision de l'equipe sur une proposition |
 
 Aucun test ne sort sur le réseau : les requêtes sont simulées.
+
+---
+
+## 11. Extraction et normalisation (phase 11)
+
+### Champs extractibles
+
+Le contrat d'extraction couvre désormais, en plus des champs déjà
+présents : `required_skills`, `required_documents`, `schedule`,
+`deadline_time`, `employer_kind`. Les champs sont validés un par un ;
+une valeur absente ou mal formée reste vide.
+
+Les missions, les compétences et les documents sont demandés dans des
+champs séparés. Le prompt interdit explicitement de recopier le dossier
+de candidature dans les missions, et l'URL de candidature ne doit jamais
+être confondue avec l'URL de l'annonce.
+
+### Normalisation des rubriques
+
+`offres/veille/sections.py` reconnaît les intitulés employés par les
+sites : « Missions principales », « Attributions », « Profil recherché »,
+« Qualifications », « Diplômes exigés », « Dossier de candidature »,
+« Pièces à joindre », « Comment postuler »… Ces rubriques sont ramenées
+aux champs Faso Job.
+
+La normalisation ne remplace jamais une valeur proposée par l'IA. Elle
+peut seulement :
+
+- remplir un champ resté vide à partir d'une rubrique explicite ;
+- retirer des missions le bloc des documents qui y aurait été recopié.
+
+### Lecture des pages
+
+Avant l'envoi à l'IA, `offres/veille/page_content.py` applique cet ordre :
+
+1. données structurées Schema.org `JobPosting` (JSON-LD) ;
+2. contenu principal de la page (`main`, `article`, bloc d'offre) ;
+3. titres et rubriques HTML ;
+4. texte brut, en dernier recours.
+
+Les menus, publicités, commentaires, annonces similaires, boutons de
+partage et pieds de page sont écartés. L'adresse canonique et l'adresse
+finale après redirection sont conservées à part ; **l'adresse demandée
+reste l'adresse originale de l'annonce**.
+
+### Limites assumées
+
+- Une page réservée aux abonnés n'est pas contournée. Si le texte
+  public est trop court, la collecte est refusée avec un motif explicite.
+- Une page construite uniquement en JavaScript est signalée. Aucun
+  navigateur automatisé n'est activé par défaut : les dépendances ne sont
+  pas installées et le comportement reste inchangé.
+- Une page protégée par CAPTCHA ou connexion obligatoire n'est pas
+  forcée.
+
+### Source, lien original et candidature
+
+Trois informations restent distinctes :
+
+| Information | Où elle est conservée |
+|---|---|
+| Nom du site | `Source.name` et `CollectedAnnouncement.source_name` |
+| Lien exact de l'annonce | `Offer.source_url` et `CollectedAnnouncement.source_url` |
+| Lien ou canal de candidature | `Offer.application_url`, e-mail, téléphone, WhatsApp |
+
+Quand un administrateur colle un lien, le domaine est identifié. Une
+source existante du même domaine est réutilisée ; sinon une source de
+référence est créée avec `is_watched=False` et le statut « À examiner ».
+**Créer une source ne l'active jamais.**
+
+### Traçabilité
+
+`CollectedAnnouncement` conserve :
+
+- le texte original (`raw_content`) ;
+- la réponse brute de l'IA (`extracted_data.raw`) ;
+- les champs après nettoyage (`extracted_data.fields`) ;
+- les données structurées lues sur la page ;
+- les rubriques reconnues ;
+- les champs transmis au brouillon (`transferred`) et les champs
+  manquants (`missing`) ;
+- les incertitudes (`uncertain_fields`) ;
+- l'adresse demandée, l'adresse finale, l'adresse canonique et les
+  limitations de lecture.
+
+Le Centre de veille affiche un bloc « Comparer l'annonce et les
+propositions de l'IA » avec le texte original, les champs extraits, les
+incertitudes et les liens source/candidature. La trace complète reste
+accessible depuis l'administration des annonces collectées.
+
+**Aucune annonce n'est publiée automatiquement.**
+

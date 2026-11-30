@@ -74,12 +74,32 @@
                 <h2 id="description-title">À propos du poste</h2>
                 {% if offer.description %}<div class="detail-body">{{ offer.description|linebreaks }}</div>{% else %}<p class="muted">La description du poste n’a pas été précisée.</p>{% endif %}
             </section>
+
+            {% if offer.missions %}
+                <section class="detail-panel" aria-labelledby="missions-title">
+                    <h2 id="missions-title">Missions du poste</h2>
+                    <div class="detail-body">{{ offer.missions|linebreaks }}</div>
+                </section>
+            {% endif %}
+
+            {% if offer.required_profile or offer.required_skills or offer.required_education %}
+                <section class="detail-panel" aria-labelledby="profile-title">
+                    <h2 id="profile-title">Profil recherché</h2>
+                    {% if offer.required_profile %}<div class="detail-body">{{ offer.required_profile|linebreaks }}</div>{% endif %}
+                    {% if offer.required_skills %}
+                        <h3>Compétences demandées</h3>
+                        <div class="detail-body">{{ offer.required_skills|linebreaks }}</div>
+                    {% endif %}
+                    {% if offer.required_education %}<p><strong>Niveau d’études :</strong> {{ offer.required_education }}</p>{% endif %}
+                </section>
+            {% endif %}
         </div>
 
         <aside class="detail-side-column">
             <section class="detail-panel" id="application" aria-labelledby="application-title">
                 <h2 id="application-title">Candidature</h2>
                 {% if offer.application_instructions %}<p>{{ offer.application_instructions|linebreaksbr }}</p>{% endif %}
+                {% if offer.application_url %}<p><strong>Lien de candidature :</strong> <a href="{{ offer.application_url }}" target="_blank" rel="noopener noreferrer">Postuler en ligne</a></p>{% endif %}
                 {% if offer.application_email %}<p><strong>E-mail :</strong> <a href="mailto:{{ offer.application_email }}">{{ offer.application_email }}</a></p>{% endif %}
                 {% if offer.application_phone %}<p><strong>Téléphone :</strong> <a href="tel:{{ offer.application_phone }}">{{ offer.application_phone }}</a></p>{% endif %}
                 {% if offer.whatsapp_number %}<p><strong>WhatsApp :</strong> {{ offer.whatsapp_number }}</p>{% endif %}
@@ -99,7 +119,10 @@
                 {% if offer.source %}
                     <p class="source-name"><strong>Source :</strong> {{ offer.source.name }}</p>
                     <p><span class="status-badge {% if offer.is_source_confirmed %}status-badge-success{% else %}status-badge-danger{% endif %}">{% if offer.is_source_confirmed %}Source vérifiée{% else %}Source non vérifiée{% endif %}</span></p>
-                    {% if offer.source.url %}<p><a href="{{ offer.source.url }}" target="_blank" rel="noopener noreferrer">Consulter la source originale</a></p>{% endif %}
+                    {% if offer.source.url %}<p><a href="{{ offer.source.url }}" target="_blank" rel="noopener noreferrer">Voir le site source</a></p>{% endif %}
+                {% endif %}
+                {% if offer.source_url %}
+                    <p><a href="{{ offer.source_url }}" target="_blank" rel="noopener noreferrer">Consulter l’annonce originale</a></p>
                 {% endif %}
                 <p><span class="status-badge {% if offer.is_employer_verified %}status-badge-success{% else %}status-badge-danger{% endif %}">{{ offer.employer_verification_label }}</span></p>
                 <p class="detail-publication-date">Date de publication : {% if offer.published_at %}{{ offer.published_at|date:"d/m/Y" }}{% else %}non précisée{% endif %}</p>

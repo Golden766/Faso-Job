@@ -25,8 +25,10 @@ from .veille.schema import (
     clean_decimal_amount,
     clean_currency,
     clean_email,
+    clean_employer_kind,
     clean_extraction,
     clean_phone,
+    clean_time,
     clean_url,
     parse_json_answer,
 )
@@ -155,6 +157,44 @@ class CleaningTestCase(TestCase):
         self.assertEqual(clean_currency('euro'), 'EUR')
         self.assertEqual(clean_currency(''), '')
 
+    def test_a_deadline_time_is_read_only_when_complete(self):
+        self.assertEqual(clean_time('17:00'), '17:00')
+        self.assertEqual(clean_time('17h00'), '17:00')
+        self.assertEqual(clean_time('a 18 h 30'), '18:30')
+        self.assertEqual(clean_time('2026-06-30T14:30:00'), '14:30')
+        self.assertEqual(clean_time('17h'), '')
+        self.assertEqual(clean_time('25:00'), '')
+        self.assertEqual(clean_time(''), '')
+
+    def test_the_employer_kind_is_reduced_to_a_known_value(self):
+        self.assertEqual(clean_employer_kind('entreprise'), 'company')
+        self.assertEqual(clean_employer_kind('Société'), 'company')
+        self.assertEqual(clean_employer_kind('particulier'), 'individual')
+        self.assertEqual(clean_employer_kind('inconnu'), '')
+        self.assertEqual(clean_extraction({'employer_kind': 'ONG'})['employer_kind'], 'company')
+
+    def test_skills_and_documents_accept_a_list(self):
+        cleaned = clean_extraction({
+            'required_skills': ['Gestion de projet', 'Excel'],
+            'required_documents': ['CV', 'Lettre de motivation'],
+        })
+
+        self.assertEqual(cleaned['required_skills'], 'Gestion de projet\nExcel')
+        self.assertEqual(cleaned['required_documents'], 'CV\nLettre de motivation')
+
+    def test_the_new_fields_are_cleaned(self):
+        cleaned = clean_extraction({
+            'schedule': 'Lundi au vendredi, 8h-17h',
+            'deadline_time': '17h00',
+            'required_documents': 'CV et diplome',
+            'employer_kind': 'particulier',
+        })
+
+        self.assertEqual(cleaned['schedule'], 'Lundi au vendredi, 8h-17h')
+        self.assertEqual(cleaned['deadline_time'], '17:00')
+        self.assertEqual(cleaned['required_documents'], 'CV et diplome')
+        self.assertEqual(cleaned['employer_kind'], 'individual')
+
 
 class JsonAnswerTestCase(TestCase):
     """La lecture des reponses du service."""
@@ -279,6 +319,76 @@ class ExtractionTestCase(TestCase):
 
         self.assertEqual(result.raw, raw)
 
+    def test_structured_site_data_fills_what_the_model_left_empty(self):
+        adapter = FakeAdapter(
+            answer=json.dumps({
+                'title': 'Assistant comptable',
+                'description': 'Tenir la comptabilite generale.',
+            })
+        )
+
+        result = ia.extract_announcement(
+            ANNONCE,
+            adapter=adapter,
+            structured={
+                'company_name': 'Entreprise Exemple',
+                'location': 'Ouagadougou',
+                'salary_min': '250000',
+                'salary_currency': 'XOF',
+            },
+        )
+
+        self.assertTrue(result.is_ok)
+        self.assertEqual(result.data['company_name'], 'Entreprise Exemple')
+        self.assertEqual(result.data['location'], 'Ouagadougou')
+        self.assertEqual(result.data['salary_min'], '250000')
+        self.assertEqual(result.data['salary_currency'], 'XOF')
+
+    def test_explicit_sections_fill_missing_fields_without_inventing(self):
+        content = """
+        Missions
+        Gerer les dossiers et le courrier.
+        Profil recherche
+        Bac+2 en secretariat.
+        Documents a fournir
+        CV
+        Lettre de motivation.
+        """
+        adapter = FakeAdapter(answer=json.dumps({'title': 'Secretaire'}))
+
+        result = ia.extract_announcement(content, adapter=adapter)
+
+        self.assertTrue(result.is_ok)
+        self.assertIn('Gerer les dossiers', result.data['missions'])
+        self.assertIn('Bac+2', result.data['required_profile'])
+        self.assertEqual(
+            result.data['required_documents'],
+            'CV\nLettre de motivation.',
+        )
+
+    def test_documents_recopied_in_missions_are_separated(self):
+        content = """
+        Missions
+        Gerer les dossiers.
+        Documents a fournir
+        CV
+        Lettre de motivation.
+        """
+        adapter = FakeAdapter(
+            answer=json.dumps({
+                'title': 'Secretaire',
+                'missions': 'Gerer les dossiers.\nCV\nLettre de motivation.',
+            })
+        )
+
+        result = ia.extract_announcement(content, adapter=adapter)
+
+        self.assertEqual(result.data['missions'], 'Gerer les dossiers.')
+        self.assertEqual(
+            result.data['required_documents'],
+            'CV\nLettre de motivation.',
+        )
+
     def test_a_broken_answer_is_reported_and_not_raised(self):
         adapter = FakeAdapter(answer='le modele a refuse de repondre en JSON')
 
@@ -309,8 +419,36 @@ class ExtractionTestCase(TestCase):
     def test_the_prompt_lists_the_allowed_fields(self):
         prompt = build_extraction_prompt(ANNONCE)
 
-        for key in ('title', 'company_name', 'description', 'deadline'):
+        for key in (
+            'title',
+            'company_name',
+            'description',
+            'missions',
+            'required_skills',
+            'required_documents',
+            'schedule',
+            'deadline',
+            'deadline_time',
+            'employer_kind',
+        ):
             self.assertIn('"%s"' % key, prompt)
+
+    def test_the_prompt_separates_documents_missions_and_skills(self):
+        prompt = build_extraction_prompt(ANNONCE)
+
+        self.assertIn('Ne recopie pas la liste des documents', prompt)
+        self.assertIn('required_documents', prompt)
+        self.assertIn('required_skills', prompt)
+        self.assertIn('application_url est le lien de candidature', prompt)
+
+    def test_the_prompt_shows_structured_site_data(self):
+        prompt = build_extraction_prompt(
+            ANNONCE,
+            structured={'company_name': 'Entreprise Exemple'},
+        )
+
+        self.assertIn('donnees_structurees_du_site', prompt)
+        self.assertIn('Entreprise Exemple', prompt)
 
     def test_the_prompt_asks_for_null_when_information_is_missing(self):
         prompt = build_extraction_prompt(ANNONCE)

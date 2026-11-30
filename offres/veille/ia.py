@@ -38,12 +38,13 @@ from .schema import (
     clean_extraction,
     parse_json_answer,
 )
+from .sections import apply_section_fallbacks, section_hint
 
 logger = logging.getLogger(__name__)
 
 # Version du prompt : elle est inscrite avec chaque extraction pour que
 # l'equipage sache a quelles consignes la reponse a ete obtenue.
-PROMPT_VERSION = 'v1'
+PROMPT_VERSION = 'v2'
 
 SYSTEM_PROMPT = (
     'Tu analyses des annonces d emploi publiees au Burkina Faso.\n'
@@ -274,12 +275,16 @@ def get_adapter():
     return OpenAICompatibleAdapter()
 
 
-def extract_announcement(content, adapter=None):
+def extract_announcement(content, adapter=None, structured=None):
     """Demande au service d extraire les informations d'une annonce.
 
     Renvoie un `ExtractionResult`. Le statut vaut `done` quand
     l'extraction a reussi, `failed` sinon. Les champs absents ou
     invalides restent vides : **le service ne complete rien**.
+
+    `structured` contient les donnees Schema.org `JobPosting` lues sur
+    la page. Elles servent de secours lorsque le modele laisse un champ
+    vide ; elles ne remplacent jamais une valeur proposee.
     """
     from ..models import CollectedAnnouncement
 
@@ -295,7 +300,11 @@ def extract_announcement(content, adapter=None):
             provider=adapter.name,
         )
 
-    prompt = build_extraction_prompt(content)
+    prompt = build_extraction_prompt(
+        content,
+        structured=structured,
+        section_hint=section_hint(content),
+    )
 
     try:
         raw = adapter.complete(prompt, SYSTEM_PROMPT)
@@ -335,6 +344,18 @@ def extract_announcement(content, adapter=None):
         cleaned_value = cleaned.get(key)
         if raw_value not in (None, '', [], {}) and cleaned_value in (None, '', [], {}):
             uncertain_fields.append(key)
+
+    # Les donnees structurees du site sont une source de reference :
+    # elles remplissent seulement ce que le modele n'a pas donne.
+    for key, value in (structured or {}).items():
+        if key in cleaned and cleaned.get(key) in (None, '', [], {}):
+            if value not in (None, '', [], {}):
+                cleaned[key] = value
+
+    # Les rubriques explicites de l'annonce remplissent les champs
+    # restes vides et separent les documents des missions.
+    cleaned = apply_section_fallbacks(cleaned, content)
+
     if not cleaned['title']:
         return ExtractionResult(
             status=CollectedAnnouncement.EXTRACTION_FAILED,
@@ -351,17 +372,22 @@ def extract_announcement(content, adapter=None):
         'description',
         'missions',
         'required_profile',
+        'required_skills',
         'required_education',
         'experience_required',
         'location',
         'employment_type',
+        'employer_kind',
+        'schedule',
         'deadline',
+        'deadline_time',
         'application_email',
         'application_phone',
         'whatsapp_number',
         'application_method',
         'application_url',
         'application_instructions',
+        'required_documents',
     )
     if not any(cleaned[field] for field in supporting_fields):
         return ExtractionResult(

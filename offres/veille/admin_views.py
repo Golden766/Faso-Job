@@ -21,6 +21,7 @@ from django.contrib import admin, messages
 from django.db.models import Count, Q
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from urllib.parse import urlparse
 
 from ..models import (
     CollectedAnnouncement,
@@ -36,6 +37,74 @@ from .scheduling import activation_instructions
 # Nom de la source qui regroupe les annonces saisies a la main.
 SOURCE_MANUELLE_LIEN = 'Saisie manuelle — lien'
 SOURCE_MANUELLE_TEXTE = 'Saisie manuelle — texte'
+
+# Noms lisibles des sites d'emploi connus. Un domaine inconnu garde son
+# nom d'hote : mieux vaut un nom technique qu'une fausse identification.
+SOURCE_SITE_NAMES = {
+    'emploisburkina.bf': 'Emplois Burkina',
+    'www.emploisburkina.bf': 'Emplois Burkina',
+    'emploisburkina.com': 'Emplois Burkina',
+    'www.emploisburkina.com': 'Emplois Burkina',
+    'umo-interim.com': 'UMO Interim',
+    'www.umo-interim.com': 'UMO Interim',
+}
+
+
+def _site_host(url):
+    """Nom d'hote d'une adresse, sans « www. »."""
+    try:
+        host = (urlparse(url).hostname or '').lower().strip('.')
+    except ValueError:
+        return ''
+    if host.startswith('www.'):
+        host = host[4:]
+    return host
+
+
+def _site_name(url):
+    """Nom lisible du site qui publie l'annonce."""
+    host = _site_host(url)
+    if not host:
+        return ''
+    return SOURCE_SITE_NAMES.get(host) or SOURCE_SITE_NAMES.get('www.' + host) or host
+
+
+def _source_for_url(url):
+    """Retrouve ou cree la source correspondant au domaine d'un lien.
+
+    Une source creee ici est une simple reference : elle n'est pas
+    surveillee. La surveillance reste une decision distincte.
+    """
+    host = _site_host(url)
+    name = _site_name(url)
+    if not host:
+        return None
+
+    candidates = Source.objects.filter(url__icontains=host).order_by('pk')
+    for source in candidates:
+        if _site_host(source.url) == host:
+            return source
+
+    source = Source.objects.filter(name=name, url='').first()
+    if source is not None:
+        return source
+
+    parsed = urlparse(url)
+    origin = '%s://%s/' % (parsed.scheme or 'https', parsed.netloc)
+    return Source.objects.create(
+        name=name or host,
+        url=origin[:200],
+        description=(
+            'Source identifiee depuis un lien d annonce colle par l equipe. '
+            'Reference non surveillee : la collecte automatique reste a '
+            'decider.'
+        ),
+        organization_type=Source.ORGANIZATION_JOB_SITE,
+        collection_method=Source.COLLECTION_METHOD_MANUAL_URL,
+        status=Source.STATUS_TO_REVIEW,
+        is_watched=False,
+        is_verified=False,
+    )
 
 
 def _manual_source(collection_method, name):
@@ -417,15 +486,26 @@ def _resume_source(request):
 
 
 def _collect_url(request):
-    """Traite un lien d annonce colle par l'equipe."""
+    """Traite un lien d annonce colle par l'equipe.
+
+    La source est identifiee par le domaine du lien : le site d'origine
+    reste lisible sur le brouillon. Une source inconnue est creee comme
+    simple reference, jamais comme source surveillee.
+    """
     url = (request.POST.get('url') or '').strip()
     if not url:
         messages.error(request, 'Indiquez le lien de l annonce.')
         return redirect('admin-veille')
 
-    source = _chosen_source(
-        request, Source.COLLECTION_METHOD_MANUAL_URL, SOURCE_MANUELLE_LIEN
-    )
+    source_id = (request.POST.get('source_id') or '').strip()
+    source = Source.objects.filter(pk=source_id).first() if source_id else None
+    if source is None:
+        source = _source_for_url(url)
+    if source is None:
+        source = _manual_source(
+            Source.COLLECTION_METHOD_MANUAL_URL, SOURCE_MANUELLE_LIEN
+        )
+
     announcements = pipeline.collect_and_process_url(source, url)
     _report(request, announcements, messages)
     return redirect('admin-veille')

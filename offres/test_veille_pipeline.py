@@ -39,18 +39,27 @@ RETOUR_IA = {
     'description': 'Pilotage de projets au siege.',
     'missions': 'Piloter les projets et suivre les budgets.',
     'required_profile': 'Bac+5 en gestion de projet',
+    'required_skills': 'Gestion de projet, MS Project',
     'required_education': 'Bac+5',
     'experience_required': '3 ans d experience',
     'location': 'Ouagadougou',
     'employment_type': 'CDI',
+    'employer_kind': 'company',
+    'schedule': 'Lundi au vendredi, 8h-17h',
     'published_at': '2026-06-02',
     'deadline': '2026-07-15',
+    'deadline_time': '17:00',
+    'salary_min': '400000',
+    'salary_max': '600000',
+    'salary_currency': 'XOF',
+    'salary_note': 'par mois',
     'application_email': 'rh@bft.bf',
     'application_phone': '70 55 44 33',
     'whatsapp_number': '70 55 44 33',
     'application_method': 'email',
     'application_url': '',
     'application_instructions': 'Envoyer un CV.',
+    'required_documents': 'CV\nLettre de motivation',
 }
 
 
@@ -149,19 +158,30 @@ class DraftCreationTestCase(TestCase):
 
         self.assertEqual(offer.title, 'Charge de projets')
         self.assertEqual(offer.company_name, 'Societe Burkina Faso Telecom')
+        self.assertEqual(offer.employer_kind, Offer.EMPLOYER_COMPANY)
         self.assertEqual(offer.location, 'Ouagadougou')
         self.assertEqual(offer.employment_type, 'CDI')
         self.assertEqual(offer.description, 'Pilotage de projets au siege.')
         self.assertEqual(offer.missions, 'Piloter les projets et suivre les budgets.')
         self.assertEqual(offer.required_profile, 'Bac+5 en gestion de projet')
+        self.assertEqual(offer.required_skills, 'Gestion de projet, MS Project')
         self.assertEqual(offer.required_education, 'Bac+5')
         self.assertEqual(offer.experience_required, '3 ans d experience')
+        self.assertEqual(offer.salary_min, 400000)
+        self.assertEqual(offer.salary_max, 600000)
+        self.assertEqual(offer.salary_currency, 'XOF')
+        self.assertEqual(offer.salary_note, 'par mois')
+        self.assertEqual(offer.schedule, 'Lundi au vendredi, 8h-17h')
         self.assertEqual(offer.deadline.isoformat(), '2026-07-15')
+        self.assertEqual(offer.deadline_time.isoformat(), '17:00:00')
         self.assertEqual(offer.application_method, 'email')
         self.assertEqual(offer.application_email, 'rh@bft.bf')
         self.assertEqual(offer.application_phone, '70 55 44 33')
         self.assertEqual(offer.whatsapp_number, '70 55 44 33')
         self.assertEqual(offer.application_instructions, 'Envoyer un CV.')
+        self.assertEqual(offer.required_documents, 'CV\nLettre de motivation')
+        self.assertEqual(offer.source_url, 'https://exemple.test/offre/1')
+        self.assertEqual(offer.source, self.source)
         self.assertEqual(offer.source, self.source)
 
     def test_the_trace_of_the_collection_is_kept(self):
@@ -179,11 +199,41 @@ class DraftCreationTestCase(TestCase):
             CollectedAnnouncement.EXTRACTION_DONE,
         )
         self.assertEqual(announcement.ai_model, 'modele-de-test')
-        self.assertEqual(announcement.ai_prompt_version, 'v1')
+        self.assertEqual(announcement.ai_prompt_version, 'v2')
         self.assertIn('raw', announcement.extracted_data)
+        self.assertIn('transferred', announcement.extracted_data)
+        self.assertIn('missing', announcement.extracted_data)
+        self.assertIn('sections', announcement.extracted_data)
+        self.assertIn('required_documents', announcement.extracted_data['transferred'])
+        self.assertNotIn('required_documents', announcement.extracted_data['missing'])
+        self.assertEqual(
+            announcement.extracted_data['source_url'],
+            'https://exemple.test/offre/1',
+        )
         self.assertEqual(
             announcement.status, CollectedAnnouncement.STATUS_DRAFT_CREATED
         )
+
+    def test_an_information_absent_from_the_ad_stays_empty(self):
+        adapter = FakeAdapter(answer={
+            'title': 'Charge de projets',
+            'description': 'Pilotage de projets au siege.',
+        })
+
+        announcement = pipeline.process_item(
+            self.source, self.item, adapter=adapter
+        )
+        offer = announcement.offer
+
+        self.assertIsNone(offer.salary_min)
+        self.assertIsNone(offer.salary_max)
+        self.assertEqual(offer.salary_currency, '')
+        self.assertEqual(offer.salary_note, '')
+        self.assertIsNone(offer.deadline)
+        self.assertIsNone(offer.deadline_time)
+        self.assertEqual(offer.schedule, '')
+        self.assertEqual(offer.required_documents, '')
+        self.assertEqual(offer.required_skills, '')
 
     def test_the_publication_date_of_the_source_is_kept(self):
         announcement = pipeline.process_item(

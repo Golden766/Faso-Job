@@ -34,6 +34,8 @@ from ..models import (
     VeilleRun,
 )
 from . import collectors, dedup, ia
+from .schema import EXTRACT_FIELDS
+from .sections import split_sections
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +114,16 @@ def _parse_date(value):
         return None
 
 
+def _parse_time(value):
+    """Lit une heure au format HH:MM."""
+    from datetime import time as time_class
+
+    try:
+        return time_class.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _parse_decimal(value):
     if value in (None, ''):
         return None
@@ -122,6 +134,53 @@ def _parse_decimal(value):
     if amount < 0:
         return None
     return amount
+
+
+def _traceability_payload(
+    extraction, item, extracted, structured, draft_created=False
+):
+    """Construit la trace complete de l'extraction.
+
+    L'equipe doit pouvoir comparer l'annonce d'origine, la reponse
+    brute du modele, les champs valides, ceux qui ont ete transmis au
+    brouillon et ceux qui manquent. Aucune de ces informations n'est
+    publique.
+    """
+    empty = (None, '', [], {})
+    missing = [
+        key for key, _label in EXTRACT_FIELDS
+        if extracted.get(key) in empty
+    ]
+    transferred = []
+    if draft_created:
+        transferred = [
+            key for key, _label in EXTRACT_FIELDS
+            if key != 'published_at' and extracted.get(key) not in empty
+        ]
+    announcement_only = [
+        key for key in ('published_at',)
+        if extracted.get(key) not in empty
+    ]
+    uncertain = getattr(extraction, 'uncertain_fields', [])
+    if not isinstance(uncertain, (list, tuple)):
+        uncertain = []
+
+    return {
+        'raw': extraction.raw or '',
+        'fields': extracted,
+        'structured': structured or {},
+        'sections': split_sections(getattr(item, 'text', '') or ''),
+        'transferred': transferred,
+        'announcement_only': announcement_only,
+        'missing': missing,
+        'uncertain_fields': list(uncertain),
+        'source_url': getattr(item, 'url', '') or '',
+        'final_url': getattr(item, 'final_url', '') or '',
+        'canonical_url': getattr(item, 'canonical_url', '') or '',
+        'limitations': list(getattr(item, 'limitations', []) or []),
+        'paywalled': bool(getattr(item, 'paywalled', False)),
+        'js_required': bool(getattr(item, 'js_required', False)),
+    }
 
 
 def process_item(source, item, adapter=None, category_names=None):
@@ -167,7 +226,10 @@ def process_item(source, item, adapter=None, category_names=None):
 
     # --- Extraction ------------------------------------------------------
     extracted = {}
-    extraction = ia.extract_announcement(item.text, adapter=adapter)
+    structured = getattr(item, 'structured_data', None) or {}
+    extraction = ia.extract_announcement(
+        item.text, adapter=adapter, structured=structured
+    )
     announcement.ai_provider = extraction.provider
     announcement.ai_model = extraction.model
     uncertain_fields = getattr(extraction, 'uncertain_fields', [])
@@ -176,11 +238,6 @@ def process_item(source, item, adapter=None, category_names=None):
         if isinstance(uncertain_fields, list)
         else []
     )
-    if extraction.raw:
-        announcement.extracted_data = {
-            'raw': extraction.raw,
-            'fields': extraction.data,
-        }
 
     if extraction.is_ok:
         extracted = extraction.data
@@ -191,6 +248,10 @@ def process_item(source, item, adapter=None, category_names=None):
     else:
         announcement.extraction_status = CollectedAnnouncement.EXTRACTION_FAILED
         announcement.error_message = extraction.error
+
+    announcement.extracted_data = _traceability_payload(
+        extraction, item, extraction.data, structured
+    )
 
     # --- Classement ------------------------------------------------------
     names = category_names if category_names is not None else _category_names()
@@ -224,7 +285,10 @@ def process_item(source, item, adapter=None, category_names=None):
     offer = _create_draft(source, item, extracted, category)
     announcement.offer = offer
     announcement.status = CollectedAnnouncement.STATUS_DRAFT_CREATED
-    announcement.save(update_fields=['offer', 'status'])
+    announcement.extracted_data = _traceability_payload(
+        extraction, item, extracted, structured, draft_created=True
+    )
+    announcement.save(update_fields=['offer', 'status', 'extracted_data'])
 
     return announcement
 
@@ -249,6 +313,9 @@ def _create_draft(source, item, extracted, category):
         title=title[:250],
         slug=unique_slug(title),
         company_name=(extracted.get('company_name') or '')[:200],
+        employer_kind=(
+            extracted.get('employer_kind') or Offer.EMPLOYER_COMPANY
+        ),
         location=(extracted.get('location') or '')[:200],
         employment_country=(
             extracted.get('employment_country') or 'BF'
@@ -268,21 +335,26 @@ def _create_draft(source, item, extracted, category):
         description=extracted.get('description') or '',
         missions=extracted.get('missions') or '',
         required_profile=extracted.get('required_profile') or '',
+        required_skills=extracted.get('required_skills') or '',
         required_education=(extracted.get('required_education') or '')[:120],
         experience_required=(extracted.get('experience_required') or '')[:120],
         salary_min=_parse_decimal(extracted.get('salary_min')),
         salary_max=_parse_decimal(extracted.get('salary_max')),
         salary_currency=(extracted.get('salary_currency') or '')[:10],
         salary_note=(extracted.get('salary_note') or '')[:200],
+        schedule=(extracted.get('schedule') or '')[:120],
         deadline=_parse_date(extracted.get('deadline')),
+        deadline_time=_parse_time(extracted.get('deadline_time')),
         application_method=extracted.get('application_method') or '',
         application_url=extracted.get('application_url') or '',
         application_email=extracted.get('application_email') or '',
         application_phone=extracted.get('application_phone') or '',
         whatsapp_number=extracted.get('whatsapp_number') or '',
         application_instructions=extracted.get('application_instructions') or '',
+        required_documents=extracted.get('required_documents') or '',
         category=category,
         source=source,
+        source_url=(getattr(item, 'url', '') or '')[:500],
         status=Offer.STATUS_DRAFT,
         is_published=False,
         is_source_confirmed=False,
