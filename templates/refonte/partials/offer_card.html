@@ -3,33 +3,9 @@ Carte d'offre réutilisable.
 Attend un objet `offer` avec, si possible, `deadline_urgency`,
 `days_until_deadline` et `days_since_deadline` calculés par la vue.
 {% endcomment %}
+{% load fj_format %}
 <article class="fj-offer-card{% if offer.deadline_urgency and offer.deadline_urgency != 'normal' %} is-{{ offer.deadline_urgency }}{% endif %}">
     <a class="fj-offer-card__overlay" href="{% url 'offer_detail' offer.slug %}" aria-label="Consulter l’offre : {{ offer.title }}"></a>
-
-    <div class="fj-offer-card__header">
-        <div class="fj-offer-card__badges">
-            {% if offer.deadline_urgency == 'expired' %}
-                <span class="fj-badge fj-badge--danger">
-                    {% include "refonte/partials/icon.html" with name="x-circle" %} Offre fermée
-                </span>
-            {% elif offer.is_employer_verified %}
-                <span class="fj-badge fj-badge--success">
-                    {% include "refonte/partials/icon.html" with name="shield-check" %} Employeur vérifié
-                </span>
-            {% endif %}
-            {% if offer.is_source_confirmed %}
-                <span class="fj-badge fj-badge--info">
-                    {% include "refonte/partials/icon.html" with name="external-link" %} Source retrouvée
-                </span>
-            {% endif %}
-            {% if offer.application_action_is_whatsapp and offer.deadline_urgency != 'expired' %}
-                <span class="fj-badge fj-badge--whatsapp">
-                    {% include "refonte/partials/icon.html" with name="whatsapp" extra_class="fj-icon--solid" %} WhatsApp
-                </span>
-            {% endif %}
-        </div>
-        <span class="fj-offer-card__posted">Publié il y a {{ offer.created_at|timesince }}</span>
-    </div>
 
     <div>
         <h3 class="fj-offer-card__title">{{ offer.title }}</h3>
@@ -52,11 +28,11 @@ Attend un objet `offer` avec, si possible, `deadline_urgency`,
                 <span class="fj-chip">
                     {% include "refonte/partials/icon.html" with name="credit-card" %}
                     {% if offer.salary_min and offer.salary_max %}
-                        {{ offer.salary_min|floatformat:0 }} – {{ offer.salary_max|floatformat:0 }}
+                        {{ offer.salary_min|montant }} – {{ offer.salary_max|montant }}
                     {% elif offer.salary_min %}
-                        À partir de {{ offer.salary_min|floatformat:0 }}
+                        À partir de {{ offer.salary_min|montant }}
                     {% else %}
-                        Jusqu’à {{ offer.salary_max|floatformat:0 }}
+                        Jusqu’à {{ offer.salary_max|montant }}
                     {% endif %}
                     {{ offer.salary_currency }}
                 </span>
@@ -85,24 +61,48 @@ Attend un objet `offer` avec, si possible, `deadline_urgency`,
         </p>
     {% endif %}
 
+    <div class="fj-offer-card__badges">
+        {% if offer.deadline_urgency == 'expired' %}
+            <span class="fj-badge fj-badge--danger">
+                {% include "refonte/partials/icon.html" with name="x-circle" %} Offre fermée
+            </span>
+        {% elif offer.is_employer_verified %}
+            <span class="fj-badge fj-badge--success">
+                {% include "refonte/partials/icon.html" with name="shield-check" %} Employeur vérifié
+            </span>
+        {% endif %}
+        {% if offer.source and offer.is_source_confirmed %}
+            <span class="fj-badge fj-badge--info">
+                {% include "refonte/partials/icon.html" with name="external-link" %} Source vérifiée
+            </span>
+        {% elif offer.source %}
+            <span class="fj-badge fj-badge--danger">
+                {% include "refonte/partials/icon.html" with name="alert-triangle" %} Source non vérifiée
+            </span>
+        {% else %}
+            <span class="fj-badge fj-badge--warning">
+                {% include "refonte/partials/icon.html" with name="alert-triangle" %} Source non renseignée
+            </span>
+        {% endif %}
+    </div>
+
     <div class="fj-offer-card__footer">
         <span class="fj-small">{{ offer.application_channel_label }}</span>
-        <div class="fj-cluster">
-            <button
-                class="fj-btn fj-btn--secondary fj-btn--sm fj-favorite-button"
-                type="button"
-                data-favorite-toggle
-                data-favorite-id="{{ offer.pk }}"
-                data-favorite-title="{{ offer.title }}"
-                data-favorite-company="{{ offer.company_name|default:'Employeur non précisé' }}"
-                data-favorite-url="{% url 'offer_detail' offer.slug %}"
-                aria-pressed="false"
-                hidden
-            >
-                {% include "refonte/partials/icon.html" with name="heart" extra_class="fj-icon--sm" %}
-                <span data-favorite-label>Ajouter aux favoris</span>
-            </button>
-            <a class="fj-btn fj-btn--secondary fj-btn--sm" href="{% url 'offer_detail' offer.slug %}">Voir l’offre</a>
-        </div>
+        <span class="fj-offer-card__posted">{{ offer.created_at|publication }}</span>
+        <button
+            class="fj-btn fj-btn--secondary fj-btn--sm fj-favorite-button fj-favorite-button--icon"
+            type="button"
+            data-favorite-toggle
+            data-favorite-id="{{ offer.pk }}"
+            data-favorite-title="{{ offer.title }}"
+            data-favorite-company="{{ offer.company_name|default:'Employeur non précisé' }}"
+            data-favorite-url="{% url 'offer_detail' offer.slug %}"
+            aria-pressed="false"
+            aria-label="Ajouter aux favoris"
+            hidden
+        >
+            {% include "refonte/partials/icon.html" with name="heart" extra_class="fj-icon--sm" %}
+            <span class="fj-sr-only" data-favorite-label>Ajouter aux favoris</span>
+        </button>
     </div>
 </article>

@@ -704,13 +704,39 @@ textarea {
   color: var(--fj-muted);
 }
 
-.errorlist {
+#content .errorlist {
+  margin: 0.4rem 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--fj-danger-border);
+  border-left: 4px solid var(--fj-danger-text);
+  border-radius: var(--fj-radius-sm);
+  background-color: var(--fj-danger-bg);
+  background-image: none;
   color: var(--fj-danger-text);
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 
 .errorlist li {
   font-size: 0.78rem;
   font-weight: var(--fj-weight-semibold);
+}
+
+.errorlist li + li {
+  margin-top: 0.25rem;
+}
+
+.errornote {
+  margin: 0 0 1rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--fj-danger-border);
+  border-left: 4px solid var(--fj-danger-text);
+  border-radius: var(--fj-radius);
+  background-color: var(--fj-danger-bg);
+  background-image: none;
+  color: var(--fj-danger-text);
+  font-weight: var(--fj-weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 /* --------------------------------------------------------------------------
@@ -722,35 +748,39 @@ textarea {
   padding: 0;
 }
 
-.messagelist li {
+#content .messagelist li {
   margin-bottom: 0.4rem;
   padding: 0.7rem 0.9rem;
   border: 1px solid var(--fj-border);
+  border-left-width: 4px;
   border-radius: var(--fj-radius);
   font-size: 0.8rem;
+  line-height: 1.55;
+  background-image: none;
+  overflow-wrap: anywhere;
 }
 
 .messagelist li.success {
-  background: var(--fj-success-bg);
+  background-color: var(--fj-success-bg);
   border-color: var(--fj-success-border);
   color: var(--fj-success-text);
 }
 
 .messagelist li.warning {
-  background: var(--fj-warning-bg);
+  background-color: var(--fj-warning-bg);
   border-color: var(--fj-warning-border);
   color: var(--fj-warning-text);
 }
 
 .messagelist li.error {
-  background: var(--fj-danger-bg);
+  background-color: var(--fj-danger-bg);
   border-color: var(--fj-danger-border);
   color: var(--fj-danger-text);
 }
 
 .messagelist li.info,
 .messagelist li.debug {
-  background: var(--fj-info-bg);
+  background-color: var(--fj-info-bg);
   border-color: var(--fj-info-border);
   color: var(--fj-info-text);
 }

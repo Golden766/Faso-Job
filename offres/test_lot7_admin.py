@@ -126,7 +126,7 @@ class PlatformSettingsModelTest(TestCase):
         self.assertEqual(settings.site_name, 'Faso Job')
         self.assertEqual(
             settings.site_tagline,
-            'Opportunités professionnelles au Burkina Faso',
+            "L'emploi au Burkina, source à l'appui",
         )
 
     def test_reset_restores_defaults_and_keeps_one_row(self):
@@ -333,7 +333,7 @@ class PlatformSettingsAdminTest(TestCase):
             reverse('admin:offres_platformsettings_change', args=[1]),
             {
                 'site_name': 'Faso Job',
-                'site_tagline': 'Opportunités professionnelles au Burkina Faso',
+                'site_tagline': "L'emploi au Burkina, source à l'appui",
                 'contact_email': 'contact@example.bf',
                 'alert_email': 'alerte@example.bf',
                 'emergency_phone': '+226 00 00 00 00',
@@ -573,7 +573,7 @@ class PublicSiteStaysPrivateTest(TestCase):
     def test_platform_settings_are_not_exposed_publicly(self):
         PlatformSettings.load().site_name = 'Faso Job'
 
-        response = self.client.get(reverse('catalogue'))
+        response = self.client.get(reverse('home'))
 
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'Paramètres de la plateforme')

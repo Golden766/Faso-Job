@@ -17,6 +17,18 @@
   margin: 0;
 }
 
+@media (max-width: 767px) {
+  /* Le lien « Retour aux offres » suffit sur petit écran. */
+  .fj-detail-breadcrumb-wrap {
+    display: none;
+  }
+
+  .fj-apply-card .fj-btn {
+    white-space: normal;
+    padding-inline: var(--fj-space-3);
+  }
+}
+
 .fj-detail-head {
   padding-block: var(--fj-space-4) var(--fj-space-6);
   border-bottom: 1px solid var(--fj-border);
@@ -48,6 +60,23 @@
 .fj-back-link:hover {
   color: var(--fj-primary-strong);
   text-decoration: none;
+}
+
+@media (max-width: 767px) {
+  .fj-detail-head__top {
+    margin-bottom: var(--fj-space-3);
+  }
+
+  /* Favoris et partage : icônes seules avec libellé accessible. */
+  .fj-detail-action--icon {
+    width: 2.75rem;
+    flex: none;
+    padding-inline: 0;
+  }
+
+  .fj-detail-action__label {
+    display: none;
+  }
 }
 
 .fj-detail-employer {
@@ -83,7 +112,7 @@
   max-width: 52rem;
   margin-bottom: var(--fj-space-3);
   color: var(--fj-ink);
-  font-size: clamp(1.625rem, 4vw, 2.25rem);
+  font-size: clamp(1.5rem, 4vw, 2.5rem);
   font-weight: var(--fj-weight-heavy);
   letter-spacing: -0.02em;
   line-height: var(--fj-leading-tight);
@@ -165,30 +194,21 @@
 
 .fj-facts {
   display: grid;
-  gap: var(--fj-space-2);
   margin: 0;
 }
 
-@media (min-width: 640px) {
-  .fj-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1280px) {
-  .fj-facts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
+/* Liste compacte : libellé à gauche, valeur à droite, une ligne par information. */
 .fj-fact {
   display: grid;
-  gap: 0.35rem;
-  align-content: start;
-  padding: var(--fj-space-3);
-  border: 1px solid var(--fj-border);
-  border-radius: var(--fj-radius);
-  background: var(--fj-canvas);
+  grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--fj-space-3);
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--fj-border);
+}
+
+.fj-fact:last-child {
+  border-bottom: 0;
 }
 
 .fj-fact dt {
@@ -196,10 +216,8 @@
   align-items: center;
   gap: 0.35rem;
   color: var(--fj-muted);
-  font-size: 0.6875rem;
-  font-weight: var(--fj-weight-bold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--fj-text-sm);
+  font-weight: var(--fj-weight-semibold);
 }
 
 .fj-fact dd {
@@ -208,6 +226,13 @@
   font-size: var(--fj-text-md);
   font-weight: var(--fj-weight-semibold);
   line-height: var(--fj-leading-snug);
+}
+
+@media (max-width: 639px) {
+  .fj-fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
 }
 
 .fj-fact__note {
@@ -324,7 +349,7 @@
 .fj-apply-card__state {
   padding: 0.15rem 0.5rem;
   border-radius: var(--fj-radius-full);
-  font-size: 0.625rem;
+  font-size: var(--fj-text-xs);
   font-weight: var(--fj-weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -439,7 +464,7 @@
 .fj-detail-apply-bar__label {
   overflow: hidden;
   color: var(--fj-muted);
-  font-size: 0.625rem;
+  font-size: var(--fj-text-xs);
   font-weight: var(--fj-weight-bold);
   letter-spacing: 0.05em;
   text-overflow: ellipsis;

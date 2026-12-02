@@ -36,7 +36,7 @@
   max-width: 52rem;
   margin: var(--fj-space-2) 0 var(--fj-space-2);
   color: var(--fj-ink);
-  font-size: clamp(1.6rem, 3.6vw, 2.4rem);
+  font-size: clamp(1.5rem, 3.6vw, 2.5rem);
   font-weight: var(--fj-weight-heavy);
   letter-spacing: -0.02em;
   line-height: var(--fj-leading-tight);
@@ -106,7 +106,7 @@
 
 .fj-method-fact__body span {
   color: var(--fj-muted);
-  font-size: 0.75rem;
+  font-size: var(--fj-text-xs);
   line-height: 1.4;
 }
 
@@ -200,7 +200,7 @@
   padding-top: var(--fj-space-2);
   border-top: 1px solid var(--fj-border);
   color: var(--fj-muted);
-  font-size: 0.75rem;
+  font-size: var(--fj-text-xs);
   line-height: 1.45;
 }
 
@@ -411,4 +411,50 @@
   border-top: 1px solid var(--fj-border);
   color: var(--fj-muted);
   font-size: var(--fj-text-sm);
+}
+
+/* --------------------------------------------------------------------------
+   Sommaire et explications repliables
+   -------------------------------------------------------------------------- */
+
+.fj-method-toc {
+  padding-block: var(--fj-space-4);
+  border-bottom: 1px solid var(--fj-border);
+  background: var(--fj-surface);
+}
+
+.fj-method-toc__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fj-space-1) var(--fj-space-4);
+  margin: var(--fj-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fj-method-toc__list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--fj-primary-strong);
+  font-size: var(--fj-text-sm);
+  font-weight: var(--fj-weight-semibold);
+  text-decoration: none;
+}
+
+.fj-method-disclosure {
+  margin-top: var(--fj-space-4);
+}
+
+.fj-method-disclosure > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--fj-border-strong);
+  border-radius: var(--fj-radius);
+  color: var(--fj-ink);
+  font-size: var(--fj-text-sm);
+  font-weight: var(--fj-weight-semibold);
+  cursor: pointer;
 }

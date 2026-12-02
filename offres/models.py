@@ -1179,7 +1179,7 @@ class PlatformSettings(models.Model):
     """Paramètres opérationnels de la plateforme (ligne unique)."""
 
     DEFAULT_SITE_NAME = 'Faso Job'
-    DEFAULT_SITE_TAGLINE = 'Opportunités professionnelles au Burkina Faso'
+    DEFAULT_SITE_TAGLINE = "L'emploi au Burkina, source à l'appui"
 
     site_name = models.CharField(
         'nom de la plateforme',

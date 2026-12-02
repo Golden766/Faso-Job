@@ -27,7 +27,7 @@
   max-width: 52rem;
   margin: var(--fj-space-2) 0 var(--fj-space-2);
   color: var(--fj-ink);
-  font-size: clamp(1.5rem, 3.5vw, 2.25rem);
+  font-size: clamp(1.5rem, 3.5vw, 2.5rem);
   font-weight: var(--fj-weight-heavy);
   letter-spacing: -0.02em;
   line-height: var(--fj-leading-tight);
@@ -147,7 +147,7 @@
   border-radius: var(--fj-radius);
   background: transparent;
   color: var(--fj-muted);
-  font-size: 0.6875rem;
+  font-size: var(--fj-text-xs);
   font-weight: var(--fj-weight-semibold);
   line-height: 1.2;
   text-align: center;
@@ -196,6 +196,17 @@
 
 .fj-form-progress__label {
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .fj-form-progress__label,
+  .fj-submit-head__facts {
+    display: none;
+  }
+
+  .fj-form-progress__button {
+    min-height: 2.75rem;
+  }
 }
 
 .fj-form-progress__track {

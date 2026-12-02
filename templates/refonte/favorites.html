@@ -1,7 +1,7 @@
 {% extends "refonte/base.html" %}
 
-{% block title %}Mes favoris — Faso Job{% endblock %}
-{% block meta_description %}Retrouvez les offres que vous avez enregistrées dans ce navigateur.{% endblock %}
+{% block title %}Mes favoris — L'emploi au Burkina, source à l'appui{% endblock %}
+{% block meta_description %}L'emploi au Burkina, source à l'appui. Retrouvez les offres enregistrées dans ce navigateur.{% endblock %}
 
 {% block content %}
 <section class="fj-page-head">
@@ -37,7 +37,7 @@
         <p class="fj-small">
             Ajoutez une offre à vos favoris depuis une carte ou sa fiche pour la retrouver ici.
         </p>
-        <a class="fj-btn fj-btn--primary" href="{% url 'catalogue' %}">Parcourir les offres</a>
+        <a class="fj-btn fj-btn--primary" href="{% url 'home' %}">Parcourir les offres</a>
     </div>
 </section>
 {% endblock %}

@@ -1,27 +1,26 @@
 {% extends "refonte/base.html" %}
 {% load static %}
+{% load fj_format %}
 
-{% block title %}{{ offer.title }} — Faso Job{% endblock %}
+{% block title %}{{ offer.title }} — L'emploi au Burkina, source à l'appui{% endblock %}
 {% block meta_description %}{{ meta_description }}{% endblock %}
 {% block body_class %}has-bottom-nav has-detail-apply{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/refonte/detail.css' %}">
+<link rel="stylesheet" href="{% static 'css/refonte/detail.css' %}?v=20261202-2">
 {% endblock %}
 
 {% block content %}
 <div class="fj-detail-breadcrumb-wrap">
     <div class="fj-container">
         <nav class="fj-breadcrumb" aria-label="Fil d’Ariane">
-            <a href="{% url 'home' %}">Accueil</a>
-            <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-            <a href="{% url 'catalogue' %}">Offres</a>
+            <a href="{% url 'home' %}">Offres</a>
             {% if offer.category %}
                 <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
                 <span>{{ offer.category.name }}</span>
             {% elif offer.employment_type %}
                 <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-                <a href="{% url 'catalogue' %}?type={{ offer.employment_type|urlencode }}">{{ offer.employment_type }}</a>
+                <a href="{% url 'home' %}?type={{ offer.employment_type|urlencode }}">{{ offer.employment_type }}</a>
             {% endif %}
             <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
             <span aria-current="page">{{ offer.title }}</span>
@@ -32,13 +31,13 @@
 <header class="fj-detail-head">
     <div class="fj-container">
         <div class="fj-detail-head__top">
-            <a class="fj-back-link" href="{% url 'catalogue' %}">
+            <a class="fj-back-link" href="{% url 'home' %}">
                 {% include "refonte/partials/icon.html" with name="arrow-left" extra_class="fj-icon--sm" %}
-                Retour aux opportunités
+                Retour aux offres
             </a>
             <div class="fj-cluster">
                 <button
-                    class="fj-btn fj-btn--secondary fj-btn--sm fj-favorite-button"
+                    class="fj-btn fj-btn--secondary fj-btn--sm fj-favorite-button fj-detail-action--icon"
                     type="button"
                     data-favorite-toggle
                     data-favorite-id="{{ offer.pk }}"
@@ -46,14 +45,15 @@
                     data-favorite-company="{{ offer.company_name|default:'Employeur non précisé' }}"
                     data-favorite-url="{% url 'offer_detail' offer.slug %}"
                     aria-pressed="false"
+                    aria-label="Ajouter aux favoris"
                     hidden
                 >
                     {% include "refonte/partials/icon.html" with name="heart" extra_class="fj-icon--sm" %}
-                    <span data-favorite-label>Ajouter aux favoris</span>
+                    <span class="fj-detail-action__label" data-favorite-label>Ajouter aux favoris</span>
                 </button>
-                <button class="fj-btn fj-btn--secondary fj-btn--sm" type="button" data-copy-link>
+                <button class="fj-btn fj-btn--secondary fj-btn--sm fj-detail-action--icon" type="button" data-copy-link aria-label="Partager l’offre">
                     {% include "refonte/partials/icon.html" with name="share" extra_class="fj-icon--sm" %}
-                    Partager l’offre
+                    <span class="fj-detail-action__label">Partager l’offre</span>
                 </button>
             </div>
         </div>
@@ -69,7 +69,7 @@
             <div>
                 <p class="fj-detail-employer__name">{{ offer.company_name|default:"Employeur non précisé" }}</p>
                 <p class="fj-small fj-text-muted">
-                    {% if offer.category %}{{ offer.category.name }}{% else %}Opportunité professionnelle{% endif %}
+                    {% if offer.category %}{{ offer.category.name }}{% else %}Offre d’emploi{% endif %}
                 </p>
             </div>
         </div>
@@ -129,6 +129,10 @@
                         {% include "refonte/partials/icon.html" with name="alert-triangle" %} Source non vérifiée
                     </span>
                 {% endif %}
+            {% else %}
+                <span class="fj-badge fj-badge--warning">
+                    {% include "refonte/partials/icon.html" with name="alert-triangle" %} Source non renseignée
+                </span>
             {% endif %}
             {% if offer.is_employer_verified %}
                 <span class="fj-badge fj-badge--success">
@@ -157,7 +161,7 @@
             <dl class="fj-facts">
                 {% if offer.employment_type %}
                     <div class="fj-fact">
-                        <dt>{% include "refonte/partials/icon.html" with name="briefcase" extra_class="fj-icon--sm" %}Type d’opportunité</dt>
+                        <dt>{% include "refonte/partials/icon.html" with name="briefcase" extra_class="fj-icon--sm" %}Type d’offre</dt>
                         <dd>{{ offer.employment_type }}</dd>
                     </div>
                 {% endif %}
@@ -167,11 +171,11 @@
                         <dt>{% include "refonte/partials/icon.html" with name="credit-card" extra_class="fj-icon--sm" %}Rémunération</dt>
                         <dd>
                             {% if offer.salary_min is not None and offer.salary_max is not None %}
-                                {{ offer.salary_min|floatformat:0 }} – {{ offer.salary_max|floatformat:0 }} {{ offer.salary_currency }}
+                                {{ offer.salary_min|montant }} – {{ offer.salary_max|montant }} {{ offer.salary_currency }}
                             {% elif offer.salary_min is not None %}
-                                À partir de {{ offer.salary_min|floatformat:0 }} {{ offer.salary_currency }}
+                                À partir de {{ offer.salary_min|montant }} {{ offer.salary_currency }}
                             {% elif offer.salary_max is not None %}
-                                Jusqu’à {{ offer.salary_max|floatformat:0 }} {{ offer.salary_currency }}
+                                Jusqu’à {{ offer.salary_max|montant }} {{ offer.salary_currency }}
                             {% endif %}
                             {% if offer.salary_note %}
                                 <span class="fj-fact__note">{{ offer.salary_note }}</span>
@@ -297,10 +301,20 @@
                             {% endif %}
                             {% if offer.source_url %}
                                 <a class="fj-link" href="{{ offer.source_url }}" target="_blank" rel="noopener noreferrer">
-                                    Consulter l’annonce originale
+                                    Consulter l’offre originale
                                     {% include "refonte/partials/icon.html" with name="external-link" extra_class="fj-icon--sm" %}
                                 </a>
                             {% endif %}
+                        </div>
+                    </li>
+                {% else %}
+                    <li class="is-warn">
+                        <span class="fj-verify-list__icon">
+                            {% include "refonte/partials/icon.html" with name="alert-triangle" %}
+                        </span>
+                        <div>
+                            <strong>Source non renseignée</strong>
+                            <span>Aucune source d’origine n’a été indiquée pour cette offre.</span>
                         </div>
                     </li>
                 {% endif %}
@@ -347,19 +361,6 @@
                     </div>
                 </li>
             </ul>
-
-            <div class="fj-alert fj-alert--warning">
-                {% include "refonte/partials/icon.html" with name="alert-triangle" extra_class="fj-icon--lg" %}
-                <div class="fj-alert__body">
-                    <p class="fj-alert__title">Rappel de vigilance</p>
-                    <p>
-                        Aucun recruteur sérieux ne demande d’argent, de frais de dossier,
-                        d’avance pour un test ou un transfert Mobile Money pour examiner
-                        une candidature. En cas de demande, interrompez les échanges et
-                        signalez l’annonce.
-                    </p>
-                </div>
-            </div>
         </section>
     </div>
 
@@ -428,7 +429,7 @@
                         {% if offer.application_url %}
                             <a class="fj-apply-channel" href="{{ offer.application_url }}" target="_blank" rel="noopener noreferrer">
                                 {% include "refonte/partials/icon.html" with name="external-link" extra_class="fj-icon--sm" %}
-                                <span>Formulaire ou annonce en ligne</span>
+                                <span>Offre en ligne</span>
                             </a>
                         {% endif %}
                     </div>
@@ -437,35 +438,31 @@
                 <div class="fj-alert fj-alert--neutral">
                     Les candidatures sont fermées pour cette offre.
                 </div>
-                <a class="fj-btn fj-btn--secondary fj-btn--block" href="{% url 'catalogue' %}">
+                <a class="fj-btn fj-btn--secondary fj-btn--block" href="{% url 'home' %}">
                     Voir les offres ouvertes
                     {% include "refonte/partials/icon.html" with name="arrow-right" extra_class="fj-icon--sm" %}
                 </a>
             {% endif %}
         </section>
 
-        <section class="fj-panel" aria-labelledby="advice-title">
-            <h2 class="fj-h3" id="advice-title">
+        <section class="fj-panel fj-detail-help" aria-labelledby="help-title">
+            <h2 class="fj-h3" id="help-title">
                 {% include "refonte/partials/icon.html" with name="lightbulb" extra_class="fj-icon--sm fj-text-secondary" %}
-                Conseils candidats
+                Rappel de vigilance et conseils candidats
             </h2>
             <p class="fj-small">
+                Aucun recruteur sérieux ne demande d’argent, de frais de dossier ou un
+                transfert Mobile Money pour examiner une candidature. En cas de demande,
+                interrompez les échanges et signalez l’offre.
+            </p>
+            <p class="fj-small">
                 Personnalisez votre message en reprenant l’intitulé du poste et les
-                compétences demandées. Relisez les pièces demandées avant d’envoyer
-                votre dossier.
+                compétences demandées. Relisez les pièces avant d’envoyer votre dossier.
             </p>
             <a class="fj-link" href="{% url 'method' %}#controle-des-annonces">
                 {% include "refonte/partials/icon.html" with name="shield-check" extra_class="fj-icon--sm" %}
                 Comprendre notre méthode de vérification
             </a>
-        </section>
-
-        <section class="fj-panel fj-report-card" aria-labelledby="report-title">
-            <h2 class="fj-h3" id="report-title">Un problème avec cette annonce ?</h2>
-            <p class="fj-small">
-                Offre expirée, information inexacte ou demande suspecte :
-                signalez-la à notre équipe.
-            </p>
             <a class="fj-btn fj-btn--secondary fj-btn--block" href="{% url 'report_offer' offer.slug %}">
                 {% include "refonte/partials/icon.html" with name="flag" extra_class="fj-icon--sm" %}
                 Signaler cette offre
@@ -481,7 +478,7 @@
                 <p class="fj-eyebrow">À découvrir aussi</p>
                 <h2 class="fj-h2" id="similar-title">Offres similaires</h2>
             </div>
-            <a class="fj-btn fj-btn--secondary" href="{% url 'catalogue' %}">Toutes les offres</a>
+            <a class="fj-btn fj-btn--secondary" href="{% url 'home' %}">Toutes les offres</a>
         </div>
         <div class="fj-detail-similar__grid">
             {% for similar_offer in similar_offers %}
@@ -495,7 +492,13 @@
     <div class="fj-detail-apply-bar">
         <div class="fj-detail-apply-bar__copy">
             <span class="fj-detail-apply-bar__label">{{ offer.application_channel_label }}</span>
-            <span class="fj-detail-apply-bar__title">{{ offer.title }}</span>
+            <span class="fj-detail-apply-bar__title">
+                {% if offer.deadline %}
+                    Clôture le {{ offer.deadline|date:"d/m/Y" }}{% if offer.deadline_time %} à {{ offer.deadline_time|time:"H:i" }}{% endif %}
+                {% else %}
+                    Date de clôture non précisée
+                {% endif %}
+            </span>
         </div>
         <a
             class="fj-btn {% if application_cta_is_whatsapp %}fj-btn--whatsapp{% else %}fj-btn--solid{% endif %}"

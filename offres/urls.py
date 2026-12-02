@@ -10,7 +10,6 @@ from .twofactor_views import (
 from .views import (
     catalogue_view,
     favorites_view,
-    home_view,
     method_view,
     offer_detail_view,
     offer_submission_view,
@@ -19,8 +18,12 @@ from .views import (
 )
 
 urlpatterns = [
-    path('', home_view, name='home'),
-    path('catalogue/', catalogue_view, name='catalogue'),
+    path('', catalogue_view, name='home'),
+    path(
+        'catalogue/',
+        RedirectView.as_view(pattern_name='home', permanent=False, query_string=True),
+        name='catalogue',
+    ),
     path('favoris/', favorites_view, name='favorites'),
     path('comment-ca-marche/', method_view, name='method'),
     path('proposer-une-annonce/', offer_submission_view, name='submit_offer'),

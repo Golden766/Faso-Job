@@ -44,12 +44,13 @@
 
   /* Typographie */
   --fj-font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --fj-text-xs: 0.6875rem;
-  --fj-text-sm: 0.8125rem;
+  /* Echelle unique : 12, 14, 16, 20, 24, 32 et 40 px. */
+  --fj-text-xs: 0.75rem;
+  --fj-text-sm: 0.875rem;
   --fj-text-md: 0.875rem;
   --fj-text-base: 1rem;
-  --fj-text-lg: 1.125rem;
-  --fj-text-xl: 1.375rem;
+  --fj-text-lg: 1.25rem;
+  --fj-text-xl: 1.25rem;
   --fj-text-2xl: 1.5rem;
   --fj-text-3xl: 2rem;
   --fj-text-hero: 2.5rem;

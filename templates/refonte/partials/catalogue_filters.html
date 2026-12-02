@@ -26,7 +26,7 @@ Utilisé dans la colonne latérale (desktop) et dans le dialogue (mobile).
     </label>
 
     <label class="fj-field">
-        <span class="fj-label">Type d’opportunité</span>
+        <span class="fj-label">Type d’offre</span>
         <select class="fj-select" name="type">
             <option value="">Tous les types</option>
             {% for opportunity in opportunity_types %}
@@ -46,7 +46,7 @@ Utilisé dans la colonne latérale (desktop) et dans le dialogue (mobile).
         </label>
     </div>
 
-    <div class="fj-filter-grid">
+    <div class="fj-filter-grid fj-filter-grid--dates">
         <label class="fj-field">
             <span class="fj-label">Clôture à partir du</span>
             <input class="fj-input" type="date" name="deadline_from" value="{{ deadline_from }}">

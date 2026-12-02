@@ -67,7 +67,7 @@ def _catalogue_url(params, **overrides):
         else:
             updated[key] = value
     query = updated.urlencode()
-    return f"{reverse('catalogue')}?{query}" if query else reverse('catalogue')
+    return f"{reverse('home')}?{query}" if query else reverse('home')
 
 
 def _notify(function_name, target, only_if_quarantined=False):
@@ -123,56 +123,15 @@ def _register_offer_view(request, offer):
         return
 
 
-def home_view(request):
-    local_now = timezone.localtime()
-    published_offers = Offer.objects.public(local_now)
-    latest_offers = list(
-        published_offers.select_related('category', 'source').order_by(
-            '-created_at', '-pk'
-        )[:4]
-    )
-    for offer in latest_offers:
-        (
-            offer.days_until_deadline,
-            offer.deadline_urgency,
-            offer.days_since_deadline,
-        ) = _deadline_status(offer, local_now)
-
-    opportunity_types = list(
-        published_offers.exclude(employment_type='')
-        .order_by()
-        .values('employment_type')
-        .annotate(offer_count=Count('pk'))
-        .order_by('-offer_count', 'employment_type')[:4]
-    )
-    locations = list(
-        published_offers.exclude(location='')
-        .order_by('location')
-        .values_list('location', flat=True)
-        .distinct()
-    )
-
-    context = {
-        'title': 'Faso Job — Opportunités professionnelles au Burkina Faso',
-        'active_nav': 'home',
-        'latest_offers': latest_offers,
-        'offer_count': published_offers.count(),
-        'opportunity_types': opportunity_types,
-        'locations': locations,
-    }
-    return render(request, 'refonte/home.html', context)
-
-
 def method_view(request):
     return render(
         request,
         'refonte/method.html',
         {
-            'title': 'Comment ça marche — Faso Job',
+            'title': 'Comment ça marche — L\'emploi au Burkina, source à l\'appui',
             'meta_description': (
-                'Comment Faso Job collecte, vérifie et publie les offres d’emploi au '
-                'Burkina Faso : parcours de contrôle, badges, motifs de refus et '
-                'questions fréquentes.'
+                'L\'emploi au Burkina, source à l\'appui. Comment Faso Job vérifie les '
+                'offres : contrôles, badges, motifs de refus et questions fréquentes.'
             ),
             'active_nav': 'method',
         },
@@ -184,9 +143,10 @@ def favorites_view(request):
         request,
         'refonte/favorites.html',
         {
-            'title': 'Mes favoris — Faso Job',
+            'title': 'Mes favoris — L\'emploi au Burkina, source à l\'appui',
             'meta_description': (
-                'Retrouvez les offres que vous avez enregistrées dans ce navigateur.'
+                'L\'emploi au Burkina, source à l\'appui. Retrouvez les offres '
+                'enregistrées dans ce navigateur.'
             ),
             'active_nav': 'favorites',
         },
@@ -383,7 +343,7 @@ def catalogue_view(request):
         'page_obj': page_obj,
         'paginator': paginator,
         'result_count': paginator.count,
-        'title': 'Offres d’emploi et opportunités',
+        'title': 'Emplois et stages au Burkina Faso — L\'emploi au Burkina, source à l\'appui',
         'active_nav': 'catalogue',
         'keyword': keyword,
         'opportunity_type': opportunity_type,
@@ -514,7 +474,7 @@ def offer_detail_view(request, slug):
         meta_parts.append(f'chez {offer.company_name}')
     if offer.location:
         meta_parts.append(f'à {offer.location}')
-    meta_description = ' '.join(meta_parts) + '.'
+    meta_description = "L'emploi au Burkina, source à l'appui. " + ' '.join(meta_parts) + '.'
     if offer.employment_type:
         meta_description += f' {offer.employment_type}.'
     if applications_open:
@@ -566,10 +526,10 @@ def offer_submission_view(request):
         'refonte/submit_offer.html',
         {
             'form': form,
-            'title': 'Proposer une annonce — Faso Job',
+            'title': 'Publier une offre — L\'emploi au Burkina, source à l\'appui',
             'meta_description': (
-                'Proposez une offre d’emploi, un stage ou une mission au Burkina Faso. '
-                'Faso Job examine chaque annonce et sa source avant publication.'
+                'L\'emploi au Burkina, source à l\'appui. Publiez une offre d’emploi, '
+                'un stage ou une mission. Chaque offre est examinée avant publication.'
             ),
             'active_nav': 'submit',
         },
@@ -625,11 +585,10 @@ def report_fraud_view(request, slug=None):
             'form': form,
             'offer': offer,
             'received': request.GET.get('recu') == '1',
-            'title': 'Signaler une arnaque — Faso Job',
+            'title': 'Signaler une arnaque — L\'emploi au Burkina, source à l\'appui',
             'meta_description': (
-                'Signalez une offre frauduleuse, une demande de frais ou une '
-                'usurpation d’identité au Burkina Faso. Chaque signalement est '
-                'examiné par l’équipe Faso Job.'
+                'L\'emploi au Burkina, source à l\'appui. Signalez une offre '
+                'frauduleuse ou une demande de frais. Chaque signalement est examiné.'
             ),
             'active_nav': 'report',
         },

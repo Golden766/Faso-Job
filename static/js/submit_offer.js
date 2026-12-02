@@ -43,8 +43,7 @@
     });
 
     const stepNumber = currentStep + 1;
-    const stepTitle = steps[currentStep].querySelector('.fj-form-card__title').textContent.trim();
-    progressStatus.textContent = `Étape ${stepNumber} sur ${steps.length} — ${stepTitle}`;
+    progressStatus.textContent = `Étape ${stepNumber} sur ${steps.length}`;
     progressTrack.setAttribute('aria-valuenow', String(stepNumber));
     progressFill.style.width = `${(stepNumber / steps.length) * 100}%`;
   };

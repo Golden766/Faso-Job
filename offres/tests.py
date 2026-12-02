@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import Category, Offer, OfferReport, OfferSubmission, Source
 
@@ -236,6 +237,7 @@ class OfferViewTest(TestCase):
         self.assertContains(response, 'Postuler sur WhatsApp')
 
     def test_detail_page_shows_required_documents_deadline_and_publication(self):
+        deadline = timezone.localtime().date() + timedelta(days=30)
         offer = Offer.objects.create(
             title='Assistante administrative',
             company_name='Association Exemple',
@@ -245,7 +247,7 @@ class OfferViewTest(TestCase):
             application_method='physical',
             application_instructions='Déposer le dossier à la réception.',
             required_documents='CV\nCopie du diplôme',
-            deadline='2026-12-01',
+            deadline=deadline,
             deadline_time='16:00',
             is_source_confirmed=True,
             status=Offer.STATUS_PUBLISHED,
@@ -258,7 +260,7 @@ class OfferViewTest(TestCase):
         self.assertContains(response, 'Source vérifiée')
         self.assertContains(response, 'Dossier de candidature à fournir')
         self.assertContains(response, 'CV')
-        self.assertContains(response, '01/12/2026 à 16:00')
+        self.assertContains(response, f'{deadline:%d/%m/%Y} à 16:00')
         self.assertContains(response, 'Dépôt physique')
         self.assertContains(response, 'fj-detail-apply-bar')
         self.assertContains(response, 'Date de publication')
@@ -384,13 +386,13 @@ class OfferViewTest(TestCase):
             status=Offer.STATUS_PUBLISHED,
         )
 
-        response = self.client.get(reverse('catalogue'))
+        response = self.client.get(reverse('home'))
 
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, offer.title)
 
     def test_catalogue_uses_french_admin_labels_and_public_copy(self):
-        response = self.client.get(reverse('catalogue'))
+        response = self.client.get(reverse('home'))
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Rechercher et filtrer')
@@ -423,7 +425,7 @@ class OfferViewTest(TestCase):
         )
 
         response = self.client.get(
-            reverse('catalogue'),
+            reverse('home'),
             {
                 'type': 'CDI',
                 'source_verified': '1',
@@ -467,7 +469,7 @@ class OfferViewTest(TestCase):
 
         with patch('offres.views.timezone.localtime', return_value=datetime(2026, 11, 5, 12)):
             response = self.client.get(
-                reverse('catalogue'),
+                reverse('home'),
                 {'deadline_from': '2026-11-01', 'deadline_to': '2026-11-15'},
             )
 
@@ -478,7 +480,7 @@ class OfferViewTest(TestCase):
         self.assertNotContains(response, 'Offre sans date de clôture')
 
     def test_catalogue_invalid_closing_date_filter_shows_error(self):
-        response = self.client.get(reverse('catalogue'), {'deadline_from': 'invalid'})
+        response = self.client.get(reverse('home'), {'deadline_from': 'invalid'})
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Saisissez une date de clôture valide.')
@@ -504,7 +506,7 @@ class OfferViewTest(TestCase):
             'offres.views.timezone.localtime',
             return_value=datetime(2026, 10, 22, 12),
         ):
-            response = self.client.get(reverse('catalogue'))
+            response = self.client.get(reverse('home'))
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, f'href="{reverse("offer_detail", args=[offer.slug])}"')
@@ -512,15 +514,15 @@ class OfferViewTest(TestCase):
         self.assertContains(response, 'Consulter l’offre')
         self.assertContains(response, 'Ouagadougou')
         self.assertContains(response, 'CDI')
-        self.assertContains(response, '350000')
-        self.assertContains(response, '500000')
+        self.assertContains(response, '350 000')
+        self.assertContains(response, '500 000')
         self.assertContains(response, 'FCFA')
         self.assertContains(response, 'Clôture le 25/10/2026')
         self.assertContains(response, 'Reste 3 jours pour postuler')
         self.assertContains(response, 'is-urgent')
 
     def test_invalid_salary_filter_shows_error_without_crashing(self):
-        response = self.client.get(reverse('catalogue'), {'salary_min': 'NaN'})
+        response = self.client.get(reverse('home'), {'salary_min': 'NaN'})
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Saisissez un montant numérique valide.')
@@ -538,7 +540,7 @@ class OfferViewTest(TestCase):
                 status=Offer.STATUS_PUBLISHED,
             )
 
-        response = self.client.get(reverse('catalogue'), {'location': 'Ouagadougou', 'page': '2'})
+        response = self.client.get(reverse('home'), {'location': 'Ouagadougou', 'page': '2'})
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['page_obj'].number, 2)

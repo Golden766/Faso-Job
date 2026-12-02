@@ -78,10 +78,13 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const isSaved = favorites.some((favorite) => favorite.id === button.dataset.favoriteId);
+      const label = isSaved ? 'Retirer des favoris' : 'Ajouter aux favoris';
       button.setAttribute('aria-pressed', String(isSaved));
-      button.querySelector('[data-favorite-label]').textContent = isSaved
-        ? 'Retirer des favoris'
-        : 'Ajouter aux favoris';
+      button.setAttribute('aria-label', label);
+      const labelNode = button.querySelector('[data-favorite-label]');
+      if (labelNode) {
+        labelNode.textContent = label;
+      }
       button.hidden = false;
     });
 

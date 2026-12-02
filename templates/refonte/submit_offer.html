@@ -1,16 +1,16 @@
 {% extends "refonte/base.html" %}
 {% load static %}
 
-{% block title %}Proposer une annonce — Faso Job{% endblock %}
-{% block meta_description %}Proposez une offre d’emploi, un stage ou une mission au Burkina Faso. Faso Job examine chaque annonce et sa source avant publication.{% endblock %}
+{% block title %}Publier une offre — L'emploi au Burkina, source à l'appui{% endblock %}
+{% block meta_description %}L'emploi au Burkina, source à l'appui. Publiez une offre d’emploi, un stage ou une mission. Chaque offre est examinée avant publication.{% endblock %}
 {% block body_class %}has-bottom-nav has-submit-page{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/refonte/submit.css' %}">
+<link rel="stylesheet" href="{% static 'css/refonte/submit.css' %}?v=20261202-1">
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/submit_offer.js' %}?v=20261113-3" defer></script>
+<script src="{% static 'js/submit_offer.js' %}?v=20261202-1" defer></script>
 {% endblock %}
 
 {% block content %}
@@ -19,19 +19,16 @@
         <nav class="fj-breadcrumb" aria-label="Fil d’Ariane">
             <a href="{% url 'home' %}">Accueil</a>
             <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-            <span aria-current="page">Proposer une annonce</span>
+            <span aria-current="page">Publier une offre</span>
         </nav>
     </div>
 </div>
 
 <header class="fj-submit-head">
     <div class="fj-container">
-        <p class="fj-eyebrow">Contribution citoyenne &amp; RH</p>
-        <h1 class="fj-submit-head__title">Proposer une annonce ou une opportunité</h1>
+        <h1 class="fj-submit-head__title">Publier une offre</h1>
         <p class="fj-lead fj-submit-head__lead">
-            Vous êtes une entreprise, un recruteur, une organisation ou un particulier ?
-            Partagez une offre d’emploi, un stage ou une mission au Burkina Faso.
-            Chaque proposition est examinée avant publication.
+            Partagez une offre au Burkina Faso. Elle est examinée avant publication.
         </p>
         <ul class="fj-submit-head__facts" role="list">
             <li>
@@ -217,7 +214,7 @@
             <div class="fj-submit-actions" data-submit-actions>
                 <button class="fj-btn fj-btn--primary fj-btn--lg" type="submit">
                     {% include "refonte/partials/icon.html" with name="send" %}
-                    Soumettre l’annonce pour vérification
+                    Envoyer l’offre pour vérification
                 </button>
                 <p class="fj-small fj-text-muted">
                     Votre proposition est enregistrée en attente de contrôle.
@@ -238,7 +235,7 @@
                     <span class="fj-submit-steps__number" aria-hidden="true">1</span>
                     <div>
                         <strong>Contrôle de la source</strong>
-                        <span>Nous comparons l’annonce à sa source publique ou au recruteur.</span>
+                        <span>Nous comparons l’offre à sa source publique ou au recruteur.</span>
                     </div>
                 </li>
                 <li>
@@ -252,7 +249,7 @@
                     <span class="fj-submit-steps__number" aria-hidden="true">3</span>
                     <div>
                         <strong>Publication après validation</strong>
-                        <span>Aucune annonce n’est mise en ligne avant cet examen.</span>
+                        <span>Aucune offre n’est mise en ligne avant cet examen.</span>
                     </div>
                 </li>
             </ol>
@@ -267,7 +264,7 @@
                     une caution ou un test. Si on vous demande de l’argent,
                     signalez-le.
                 </p>
-                <a class="fj-link" href="{% url 'method' %}#controle-des-annonces">Voir notre méthode de contrôle</a>
+                <a class="fj-link" href="{% url 'method' %}#controle-des-annonces">Voir nos vérifications</a>
             </div>
         </section>
 
@@ -277,7 +274,7 @@
                 Ce qui reste privé
             </h2>
             <p class="fj-small fj-text-muted">
-                Votre e-mail et votre téléphone servent uniquement à vérifier l’annonce.
+                Votre e-mail et votre téléphone servent uniquement à vérifier l’offre.
                 Ils ne sont jamais publiés sur la fiche de l’offre.
             </p>
         </section>
@@ -288,10 +285,10 @@
                 Gratuit et ouvert
             </h2>
             <p class="fj-small fj-text-muted">
-                Proposer une annonce est gratuit. La publication reste soumise
+                Publier une offre est gratuit. La publication reste soumise
                 à la vérification de la source et de l’employeur.
             </p>
-            <a class="fj-link" href="{% url 'catalogue' %}">Consulter les offres publiées</a>
+            <a class="fj-link" href="{% url 'home' %}">Consulter les offres publiées</a>
         </section>
     </aside>
 </div>

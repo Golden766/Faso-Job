@@ -27,7 +27,7 @@
   max-width: 54rem;
   margin: var(--fj-space-2) 0 var(--fj-space-2);
   color: var(--fj-ink);
-  font-size: clamp(1.5rem, 3.5vw, 2.25rem);
+  font-size: clamp(1.5rem, 3.5vw, 2.5rem);
   font-weight: var(--fj-weight-heavy);
   letter-spacing: -0.02em;
   line-height: var(--fj-leading-tight);
@@ -326,15 +326,19 @@
 
 .fj-report-upload__hint {
   color: var(--fj-muted);
-  font-size: 0.75rem;
+  font-size: var(--fj-text-xs);
 }
 
 .fj-report-upload .fj-file-input {
   max-width: 100%;
+  /* Le champ de fichier a une largeur intrinsèque d'environ 242 px : il
+     imposeait sa largeur au formulaire et faisait déborder la page. */
+  min-width: 0;
+  width: 100%;
   /* 44 px de haut minimum : le champ de fichier est une cible tactile
      (recommandation WCAG 2.5.5). */
   min-height: 2.75rem;
-  font-size: var(--fj-text-sm);
+  font-size: var(--fj-text-base);
 }
 
 .fj-report-upload .fj-file-input::file-selector-button {
@@ -458,4 +462,29 @@
 
 .fj-report-paid__list strong {
   color: var(--fj-ink);
+}
+
+/* Explications secondaires repliées : le récapitulatif reste lisible et
+   focusable au clavier. */
+.fj-report-layout details > summary {
+  cursor: pointer;
+}
+
+.fj-report-panel > summary {
+  list-style: none;
+}
+
+.fj-report-panel > summary::-webkit-details-marker,
+.fj-report-paid > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fj-report-paid {
+  display: block;
+}
+
+.fj-report-paid > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
 }

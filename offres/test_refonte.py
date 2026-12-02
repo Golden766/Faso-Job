@@ -27,14 +27,25 @@ def make_published_offer(title='Assistante comptable', **overrides):
 
 
 class HomeViewTest(TestCase):
-    def test_home_is_a_distinct_landing_page(self):
+    def test_home_shows_the_catalogue_directly(self):
         response = self.client.get(reverse('home'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Les opportunités professionnelles, au même endroit.')
-        self.assertContains(response, f'action="{reverse("catalogue")}"')
-        self.assertNotContains(response, 'Rechercher et filtrer')
+        self.assertContains(response, 'Emplois et stages au Burkina Faso')
+        self.assertContains(response, 'Rechercher et filtrer')
+        self.assertContains(response, 'Résultats')
+        self.assertContains(response, 'Ne payez jamais pour postuler')
+        self.assertContains(response, f'action="{reverse("home")}"')
         self.assertNotContains(response, 'href="#"')
+
+    def test_catalogue_url_redirects_to_home_with_search_params(self):
+        response = self.client.get(reverse('catalogue'), {'q': 'comptable', 'page': '2'})
+
+        self.assertRedirects(
+            response,
+            f'{reverse("home")}?q=comptable&page=2',
+            fetch_redirect_response=False,
+        )
 
     def test_home_only_shows_published_offers(self):
         published = make_published_offer('Offre visible sur l’accueil')
@@ -55,7 +66,7 @@ class HomeViewTest(TestCase):
 
         response = self.client.get(reverse('home'))
 
-        self.assertContains(response, '2 annonces publiées.')
+        self.assertContains(response, '2 offres correspondent à votre recherche')
 
     def test_home_search_sends_keyword_and_location_to_catalogue(self):
         response = self.client.get(reverse('home'))
@@ -76,7 +87,7 @@ class HomeViewTest(TestCase):
 
         self.assertContains(response, 'Offre encore ouverte')
         self.assertNotContains(response, 'Offre déjà expirée')
-        self.assertContains(response, '1 annonce publiée.')
+        self.assertContains(response, '1 offre correspond à votre recherche')
 
     def test_home_offer_cards_expose_favorite_controls(self):
         offer = make_published_offer('Offre à enregistrer')
@@ -85,6 +96,20 @@ class HomeViewTest(TestCase):
 
         self.assertContains(response, f'data-favorite-id="{offer.pk}"')
         self.assertContains(response, 'data-favorite-toggle')
+
+    def test_home_marks_offers_without_a_source(self):
+        make_published_offer('Offre sans source', source=None)
+
+        response = self.client.get(reverse('home'))
+
+        self.assertContains(response, 'Source non renseignée')
+
+    def test_detail_marks_offers_without_a_source(self):
+        offer = make_published_offer('Offre sans source sur sa fiche', source=None)
+
+        response = self.client.get(reverse('offer_detail', args=[offer.slug]))
+
+        self.assertContains(response, 'Source non renseignée')
 
 
 class FavoritesViewTest(TestCase):
@@ -99,17 +124,19 @@ class FavoritesViewTest(TestCase):
 
 class CatalogueViewTest(TestCase):
     def test_catalogue_uses_new_shell_and_real_headings(self):
-        response = self.client.get(reverse('catalogue'))
+        response = self.client.get(reverse('home'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Toutes les opportunités')
+        self.assertContains(response, 'Emplois et stages au Burkina Faso')
+        self.assertContains(response, "L'emploi au Burkina, source à l'appui")
         self.assertContains(response, 'Rechercher et filtrer')
+        self.assertContains(response, 'Ne payez jamais pour postuler')
         self.assertContains(response, 'Résultats')
         self.assertContains(response, 'Fil d’Ariane')
         self.assertNotContains(response, 'href="#"')
 
     def test_catalogue_explains_when_there_are_no_published_offers(self):
-        response = self.client.get(reverse('catalogue'))
+        response = self.client.get(reverse('home'))
 
         self.assertContains(response, 'Aucune offre n’est publiée pour le moment')
         self.assertNotContains(response, 'Aucune offre ne correspond à ces critères')
@@ -117,7 +144,7 @@ class CatalogueViewTest(TestCase):
     def test_catalogue_keeps_filtered_empty_state_when_offers_exist(self):
         make_published_offer('Offre disponible')
 
-        response = self.client.get(reverse('catalogue'), {'q': 'introuvable'})
+        response = self.client.get(reverse('home'), {'q': 'introuvable'})
 
         self.assertContains(response, 'Aucune offre ne correspond à ces critères')
         self.assertNotContains(response, 'Aucune offre n’est publiée pour le moment')
@@ -126,10 +153,10 @@ class CatalogueViewTest(TestCase):
         make_published_offer('Offre CDI', employment_type='CDI')
         make_published_offer('Offre stage', employment_type='Stage')
 
-        response = self.client.get(reverse('catalogue'))
+        response = self.client.get(reverse('home'))
 
-        self.assertContains(response, f'{reverse("catalogue")}?type=CDI')
-        self.assertContains(response, f'{reverse("catalogue")}?type=Stage')
+        self.assertContains(response, f'{reverse("home")}?type=CDI')
+        self.assertContains(response, f'{reverse("home")}?type=Stage')
         self.assertContains(response, 'CDI')
 
     def test_catalogue_active_filters_expose_removal_links(self):
@@ -140,13 +167,13 @@ class CatalogueViewTest(TestCase):
         )
 
         response = self.client.get(
-            reverse('catalogue'),
+            reverse('home'),
             {'location': 'Ouagadougou', 'type': 'CDI'},
         )
 
         self.assertContains(response, 'Filtres actifs')
-        self.assertContains(response, f'{reverse("catalogue")}?type=CDI')
-        self.assertContains(response, f'{reverse("catalogue")}?location=Ouagadougou')
+        self.assertContains(response, f'{reverse("home")}?type=CDI')
+        self.assertContains(response, f'{reverse("home")}?location=Ouagadougou')
 
     def test_catalogue_can_sort_by_closest_deadline(self):
         today = timezone.localdate()
@@ -157,13 +184,13 @@ class CatalogueViewTest(TestCase):
             'Offre la plus proche', deadline=today + timedelta(days=5)
         )
 
-        response = self.client.get(reverse('catalogue'), {'sort': 'deadline'})
+        response = self.client.get(reverse('home'), {'sort': 'deadline'})
 
         titles = [offer.title for offer in response.context['offers']]
         self.assertLess(titles.index(sooner.title), titles.index(later.title))
 
     def test_catalogue_exposes_mobile_filters_dialog(self):
-        response = self.client.get(reverse('catalogue'))
+        response = self.client.get(reverse('home'))
 
         self.assertContains(response, 'id="catalogue-filters"')
         self.assertContains(response, 'aria-controls="catalogue-filters"')
@@ -173,7 +200,7 @@ class CatalogueViewTest(TestCase):
         make_published_offer('Offre encore ouverte', deadline='2026-12-31')
         make_published_offer('Offre déjà expirée', deadline='2026-10-01')
 
-        response = self.client.get(reverse('catalogue'))
+        response = self.client.get(reverse('home'))
 
         self.assertContains(response, 'Offre encore ouverte')
         self.assertNotContains(response, 'Offre déjà expirée')
@@ -195,7 +222,7 @@ class CatalogueViewTest(TestCase):
                 deadline_time='17:00',
             )
 
-            response = self.client.get(reverse('catalogue'))
+            response = self.client.get(reverse('home'))
 
         self.assertNotContains(response, 'Offre clôturée ce matin')
         self.assertContains(response, 'Offre encore ouverte ce jour')
@@ -204,7 +231,7 @@ class CatalogueViewTest(TestCase):
     def test_catalogue_keeps_offers_without_a_deadline(self):
         make_published_offer('Offre sans date de clôture', deadline=None)
 
-        response = self.client.get(reverse('catalogue'))
+        response = self.client.get(reverse('home'))
 
         self.assertContains(response, 'Offre sans date de clôture')
         self.assertEqual(response.context['result_count'], 1)
@@ -307,7 +334,7 @@ class OfferDetailViewTest(TestCase):
             'Cette offre n’est plus disponible',
             status_code=404,
         )
-        self.assertContains(response, reverse('catalogue'), status_code=404)
+        self.assertContains(response, reverse('home'), status_code=404)
         # Le contenu de l'annonce n'est plus affiché.
         self.assertNotContains(response, 'Offre expirée', status_code=404)
         self.assertNotContains(response, 'rh@example.com', status_code=404)
@@ -377,7 +404,7 @@ class SubmitOfferViewTest(TestCase):
         response = self.client.get(reverse('submit_offer'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Proposer une annonce ou une opportunité')
+        self.assertContains(response, 'Publier une offre')
         self.assertContains(response, 'Comment nous vérifions')
         self.assertContains(response, 'Charte éthique')
         self.assertContains(response, 'id="section-title-1"')
@@ -404,7 +431,7 @@ class SubmitOfferViewTest(TestCase):
         response = self.client.get(reverse('submit_offer'))
 
         self.assertContains(response, 'Rappel anti-fraude')
-        self.assertContains(response, 'Aucune annonce n’est mise en ligne avant cet examen')
+        self.assertContains(response, 'Aucune offre n’est mise en ligne avant cet examen')
         self.assertContains(response, 'Vos coordonnées restent privées')
         self.assertNotContains(response, '4h à 24h')
         self.assertNotContains(response, '92,4')
@@ -519,7 +546,7 @@ class ReportFraudViewTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Signalez une arnaque ou une offre frauduleuse')
-        self.assertContains(response, 'Règle cardinale')
+        self.assertContains(response, 'Ne payez jamais pour postuler')
         self.assertContains(response, 'Ce qui se passe ensuite')
         self.assertContains(response, 'Vos coordonnées restent privées')
         self.assertContains(response, 'Aucun statut ne change automatiquement')
@@ -714,9 +741,9 @@ class MethodViewTest(TestCase):
         response = self.client.get(reverse('method'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Comment Faso Job vérifie les annonces')
-        self.assertContains(response, 'Le parcours d’une annonce, de la collecte à la publication')
-        self.assertContains(response, 'Collecte des annonces')
+        self.assertContains(response, 'Comment Faso Job vérifie les offres')
+        self.assertContains(response, 'Le parcours d’une offre, de la collecte à la publication')
+        self.assertContains(response, 'Collecte des offres')
         self.assertContains(response, 'Source et employeur')
         self.assertContains(response, 'Conditions de candidature')
         self.assertContains(response, 'Publication et suivi')
@@ -737,7 +764,7 @@ class MethodViewTest(TestCase):
     def test_method_page_lists_the_four_red_lines(self):
         response = self.client.get(reverse('method'))
 
-        self.assertContains(response, '4 motifs d’exclusion immédiate')
+        self.assertContains(response, 'Les annonces que nous refusons')
         self.assertContains(response, 'Frais de dossier ou de badge exigés')
         self.assertContains(response, 'Dépôt obligatoire par Mobile Money')
         self.assertContains(response, 'Entité fictive ou identité intraçable')

@@ -1,41 +1,78 @@
 {% extends "refonte/base.html" %}
 {% load static %}
 
-{% block title %}{{ title }} — Faso Job{% endblock %}
-{% block meta_description %}Parcourez les offres d’emploi, stages et missions au Burkina Faso : filtrez par ville, type de contrat, rémunération et date limite sur Faso Job.{% endblock %}
+{% block title %}{{ title }}{% endblock %}
+{% block meta_description %}L'emploi au Burkina, source à l'appui. Parcourez les offres d’emploi et stages : filtrez par ville, contrat, rémunération et date limite.{% endblock %}
 
 {% block content %}
-<section class="fj-page-head">
+<section class="fj-page-head fj-home-head">
     <div class="fj-container">
         <nav class="fj-breadcrumb" aria-label="Fil d’Ariane">
-            <a href="{% url 'home' %}">Accueil</a>
-            <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
             <span aria-current="page">Offres</span>
         </nav>
 
         <div class="fj-page-head__row">
             <div class="fj-page-head__copy">
-                <p class="fj-eyebrow">Répertoire public</p>
-                <h1 class="fj-h1">Toutes les opportunités</h1>
-                <p class="fj-body">
-                    Emplois, stages et missions publiés au Burkina Faso, avec leur
-                    source et leurs modalités de candidature.
-                </p>
+                <h1 class="fj-h1">Emplois et stages au Burkina Faso</h1>
+                <p class="fj-home__tagline">L'emploi au Burkina, source à l'appui</p>
             </div>
             <a class="fj-btn fj-btn--primary" href="{% url 'submit_offer' %}">
                 {% include "refonte/partials/icon.html" with name="plus" %}
-                Proposer une annonce
+                Publier une offre
             </a>
         </div>
+
+        <form class="fj-search fj-home-search" method="get" action="{% url 'home' %}" role="search">
+            <div class="fj-search__field">
+                <label class="fj-sr-only" for="home-search-keyword">Métier, intitulé ou entreprise</label>
+                {% include "refonte/partials/icon.html" with name="search" extra_class="fj-search__icon" %}
+                <input
+                    class="fj-input fj-search__control"
+                    id="home-search-keyword"
+                    type="search"
+                    name="q"
+                    value="{{ keyword }}"
+                    placeholder="Métier, intitulé ou entreprise"
+                    autocomplete="off"
+                >
+            </div>
+            <div class="fj-search__field">
+                <label class="fj-sr-only" for="home-search-location">Ville ou localité</label>
+                {% include "refonte/partials/icon.html" with name="map-pin" extra_class="fj-search__icon" %}
+                <select class="fj-select fj-search__control" id="home-search-location" name="location">
+                    <option value="">Toutes les localités</option>
+                    {% for city in locations %}
+                        <option value="{{ city }}"{% if city == location %} selected{% endif %}>{{ city }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% if opportunity_type %}<input type="hidden" name="type" value="{{ opportunity_type }}">{% endif %}
+            {% if request.GET.source_verified == '1' %}<input type="hidden" name="source_verified" value="1">{% endif %}
+            {% if request.GET.availability_confirmed == '1' %}<input type="hidden" name="availability_confirmed" value="1">{% endif %}
+            {% if salary_min %}<input type="hidden" name="salary_min" value="{{ salary_min }}">{% endif %}
+            {% if salary_max %}<input type="hidden" name="salary_max" value="{{ salary_max }}">{% endif %}
+            {% if deadline_from %}<input type="hidden" name="deadline_from" value="{{ deadline_from }}">{% endif %}
+            {% if deadline_to %}<input type="hidden" name="deadline_to" value="{{ deadline_to }}">{% endif %}
+            <input type="hidden" name="sort" value="{{ sort }}">
+            <button class="fj-btn fj-btn--primary fj-search__submit" type="submit" aria-label="Rechercher">
+                {% include "refonte/partials/icon.html" with name="search" %}
+                <span class="fj-btn__label">Rechercher</span>
+            </button>
+        </form>
+
+        <p class="fj-home__notice">
+            <a class="fj-link" href="{% url 'method' %}">Comment ça marche ?</a>
+            <span>Ne payez jamais pour postuler.</span>
+        </p>
     </div>
 </section>
 
 <div class="fj-container fj-catalogue">
     <aside class="fj-catalogue__aside" aria-label="Filtres de recherche">
-        <form class="fj-filter-panel" method="get" action="{% url 'catalogue' %}">
+        <form class="fj-filter-panel" method="get" action="{% url 'home' %}">
             <div class="fj-filter-panel__head">
                 <h2 class="fj-h3">Rechercher et filtrer</h2>
-                <a class="fj-small fj-filter-panel__reset" href="{% url 'catalogue' %}">Réinitialiser</a>
+                <a class="fj-small fj-filter-panel__reset" href="{% url 'home' %}">Réinitialiser</a>
             </div>
 
             <input type="hidden" name="sort" value="{{ sort }}">
@@ -47,7 +84,7 @@
                     <span class="fj-btn__label">Appliquer les filtres</span>
                 </button>
                 {% if has_filters %}
-                    <a class="fj-btn fj-btn--ghost fj-btn--block" href="{% url 'catalogue' %}">Effacer les filtres</a>
+                    <a class="fj-btn fj-btn--ghost fj-btn--block" href="{% url 'home' %}">Effacer les filtres</a>
                 {% endif %}
             </div>
         </form>
@@ -55,29 +92,6 @@
 
     <div class="fj-catalogue__main">
         <div class="fj-catalogue__mobile-bar">
-            <form class="fj-mobile-search" method="get" action="{% url 'catalogue' %}" role="search">
-                <label class="fj-sr-only" for="mobile-catalogue-search">Rechercher une offre</label>
-                {% include "refonte/partials/icon.html" with name="search" extra_class="fj-search__icon" %}
-                <input
-                    class="fj-input fj-search__control"
-                    id="mobile-catalogue-search"
-                    type="search"
-                    name="q"
-                    value="{{ keyword }}"
-                    placeholder="Rechercher une offre"
-                    autocomplete="off"
-                >
-                {% if location %}<input type="hidden" name="location" value="{{ location }}">{% endif %}
-                {% if opportunity_type %}<input type="hidden" name="type" value="{{ opportunity_type }}">{% endif %}
-                {% if request.GET.source_verified == '1' %}<input type="hidden" name="source_verified" value="1">{% endif %}
-                {% if request.GET.availability_confirmed == '1' %}<input type="hidden" name="availability_confirmed" value="1">{% endif %}
-                {% if salary_min %}<input type="hidden" name="salary_min" value="{{ salary_min }}">{% endif %}
-                {% if salary_max %}<input type="hidden" name="salary_max" value="{{ salary_max }}">{% endif %}
-                {% if deadline_from %}<input type="hidden" name="deadline_from" value="{{ deadline_from }}">{% endif %}
-                {% if deadline_to %}<input type="hidden" name="deadline_to" value="{{ deadline_to }}">{% endif %}
-                <input type="hidden" name="sort" value="{{ sort }}">
-                <button class="fj-btn fj-btn--primary" type="submit"><span class="fj-btn__label">Rechercher</span></button>
-            </form>
             <button class="fj-btn fj-btn--secondary fj-filter-open" type="button" aria-controls="catalogue-filters">
                 {% include "refonte/partials/icon.html" with name="filter" %}
                 Filtres
@@ -90,7 +104,7 @@
             </button>
         </div>
 
-        <nav class="fj-tabs" aria-label="Filtrer par type d’opportunité">
+        <nav class="fj-tabs" aria-label="Filtrer par type d’offre">
             {% for tab in type_tabs %}
                 <a class="fj-tab{% if tab.active %} is-active{% endif %}" href="{{ tab.url }}"{% if tab.active %} aria-current="page"{% endif %}>
                     {{ tab.label }}
@@ -107,7 +121,7 @@
                 </p>
             </div>
 
-            <form class="fj-sort" method="get" action="{% url 'catalogue' %}">
+            <form class="fj-sort" method="get" action="{% url 'home' %}">
                 {% if keyword %}<input type="hidden" name="q" value="{{ keyword }}">{% endif %}
                 {% if location %}<input type="hidden" name="location" value="{{ location }}">{% endif %}
                 {% if opportunity_type %}<input type="hidden" name="type" value="{{ opportunity_type }}">{% endif %}
@@ -138,7 +152,7 @@
                         <span class="fj-sr-only">Retirer ce filtre</span>
                     </a>
                 {% endfor %}
-                <a class="fj-small fj-active-filters__clear" href="{% url 'catalogue' %}">Tout effacer</a>
+                <a class="fj-small fj-active-filters__clear" href="{% url 'home' %}">Tout effacer</a>
             </div>
         {% endif %}
 
@@ -201,20 +215,20 @@
                 {% if total_published == 0 and not has_filters %}
                     <p class="fj-h3">Aucune offre n’est publiée pour le moment</p>
                     <p class="fj-small">
-                        Les annonces apparaissent ici après vérification de leur source.
-                        Revenez bientôt ou proposez une annonce.
+                        Les offres apparaissent ici après vérification de leur source.
+                        Revenez bientôt ou publiez une offre.
                     </p>
                 {% else %}
                     <p class="fj-h3">Aucune offre ne correspond à ces critères</p>
                     <p class="fj-small">
                         Élargissez la recherche ou retirez certains filtres pour retrouver
-                        davantage d’opportunités.
+                        davantage d’offres.
                     </p>
                 {% endif %}
                 {% if has_filters %}
-                    <a class="fj-btn fj-btn--secondary" href="{% url 'catalogue' %}">Effacer les filtres</a>
+                    <a class="fj-btn fj-btn--secondary" href="{% url 'home' %}">Effacer les filtres</a>
                 {% else %}
-                    <a class="fj-btn fj-btn--primary" href="{% url 'submit_offer' %}">Proposer une annonce</a>
+                    <a class="fj-btn fj-btn--primary" href="{% url 'submit_offer' %}">Publier une offre</a>
                 {% endif %}
             </div>
         {% endif %}
@@ -228,7 +242,7 @@
             {% include "refonte/partials/icon.html" with name="x" %}
         </button>
     </div>
-    <form class="fj-dialog__body fj-filter-panel" method="get" action="{% url 'catalogue' %}">
+    <form class="fj-dialog__body fj-filter-panel" method="get" action="{% url 'home' %}">
         <input type="hidden" name="sort" value="{{ sort }}">
         {% include "refonte/partials/catalogue_filters.html" %}
         <div class="fj-filter-actions">
@@ -237,7 +251,7 @@
                 Appliquer les filtres
             </button>
             {% if has_filters %}
-                <a class="fj-btn fj-btn--ghost fj-btn--block" href="{% url 'catalogue' %}">Effacer les filtres</a>
+                <a class="fj-btn fj-btn--ghost fj-btn--block" href="{% url 'home' %}">Effacer les filtres</a>
             {% endif %}
         </div>
     </form>

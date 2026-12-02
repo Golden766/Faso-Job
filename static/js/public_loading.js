@@ -1,86 +1,95 @@
-document.addEventListener('DOMContentLoaded', () => {
-  const loader = document.getElementById('fj-page-loader');
-  if (!loader) return;
+(function () {
+  'use strict';
 
-  const setLoaderLabel = (label) => {
-    const labelNode = loader.querySelector('.fj-page-loader__label');
-    if (labelNode) {
-      labelNode.textContent = label;
-    }
-  };
-
-  const showLoader = (label = 'Chargement…') => {
-    setLoaderLabel(label);
-    loader.hidden = false;
-    loader.setAttribute('aria-busy', 'true');
-  };
-
-  const hideLoader = () => {
-    loader.hidden = true;
-    loader.setAttribute('aria-busy', 'false');
-  };
+  /* Etat d'origine des boutons, conservé pour restaurer le libellé après un
+     retour navigateur (bfcache) ou un envoi annulé par une validation. */
+  const originalButtons = new WeakMap();
 
   const applyButtonLoadingState = (button) => {
-    if (!(button instanceof HTMLButtonElement)) return;
-    const label = button.querySelector('.fj-btn__label');
+    if (!(button instanceof HTMLButtonElement) || button.disabled) {
+      return;
+    }
+
+    if (!originalButtons.has(button)) {
+      originalButtons.set(button, {
+        html: button.innerHTML,
+        ariaBusy: button.getAttribute('aria-busy'),
+        ariaLabel: button.getAttribute('aria-label'),
+        disabled: button.disabled,
+      });
+    }
 
     button.setAttribute('aria-busy', 'true');
     button.classList.add('is-loading');
     button.disabled = true;
 
+    const label = button.querySelector('.fj-btn__label');
     if (label) {
       label.textContent = 'Chargement…';
+    } else if (button.hasAttribute('aria-label')) {
+      /* Bouton icône seule : on garde une cible de 44 px avec un spinner. */
+      button.setAttribute('aria-label', 'Chargement…');
+      button.innerHTML = '<span class="fj-spinner" aria-hidden="true"></span>';
     } else {
-      const currentText = button.textContent.trim() || 'Chargement…';
-      button.innerHTML = '<span class="fj-btn__label">Chargement…</span><span class="fj-spinner" aria-hidden="true"></span>';
-      button.dataset.originalLabel = currentText;
+      button.innerHTML =
+        '<span class="fj-btn__label">Chargement…</span><span class="fj-spinner" aria-hidden="true"></span>';
     }
   };
 
-  document.querySelectorAll('form').forEach((form) => {
-    form.addEventListener('submit', () => {
-      if (form.dataset.skipLoader === 'true') return;
-
-      const submitButton = form.querySelector('button[type="submit"]');
-      const formAction = (form.getAttribute('action') || '').toLowerCase();
-      const isPublicPage = formAction.includes('catalogue') || formAction.includes('home') || formAction.includes('offres');
-      const isSearchOrFilterForm = form.classList.contains('fj-search') || form.classList.contains('fj-filter-panel') || form.classList.contains('fj-mobile-search') || form.classList.contains('fj-sort');
-
-      if (submitButton) {
-        applyButtonLoadingState(submitButton);
-      }
-
-      if (isPublicPage || isSearchOrFilterForm) {
-        showLoader('Chargement des offres…');
-      }
-    });
-  });
-
-  document.querySelectorAll('a[href]').forEach((link) => {
-    if (link.closest('[data-no-loader="true"]')) return;
-
-    const href = link.getAttribute('href') || '';
-    if (!href || href.startsWith('#')) return;
-    if (!(href.startsWith('/') || href.startsWith('./') || href.startsWith('../') || href.includes('catalogue') || href.includes('submit_offer'))) {
+  const resetButton = (button) => {
+    const original = originalButtons.get(button);
+    if (!original) {
       return;
     }
 
-    link.addEventListener('click', () => {
-      if (link.getAttribute('target') === '_blank') return;
-      showLoader('Ouverture…');
+    button.innerHTML = original.html;
+
+    if (original.ariaBusy === null) {
+      button.removeAttribute('aria-busy');
+    } else {
+      button.setAttribute('aria-busy', original.ariaBusy);
+    }
+
+    if (original.ariaLabel === null) {
+      button.removeAttribute('aria-label');
+    } else {
+      button.setAttribute('aria-label', original.ariaLabel);
+    }
+
+    button.disabled = original.disabled;
+    button.classList.remove('is-loading');
+    originalButtons.delete(button);
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('form').forEach((form) => {
+      form.addEventListener('submit', (event) => {
+        if (form.dataset.skipLoader === 'true') {
+          return;
+        }
+
+        /* Les autres écouteurs (multipas, contrôles) peuvent annuler l'envoi :
+           on n'affiche l'état qu'une fois la décision connue. */
+        queueMicrotask(() => {
+          if (event.defaultPrevented) {
+            return;
+          }
+
+          const button = event.submitter instanceof HTMLButtonElement
+            ? event.submitter
+            : form.querySelector('button[type="submit"]');
+
+          if (button) {
+            applyButtonLoadingState(button);
+          }
+        });
+      });
+    });
+
+    /* Le retour navigateur restaure le DOM depuis le cache : le bouton doit
+       retrouver son libellé et redevenir utilisable. */
+    window.addEventListener('pageshow', () => {
+      document.querySelectorAll('button.is-loading').forEach(resetButton);
     });
   });
-
-  const offersLists = document.querySelectorAll('[data-offers-list]');
-  offersLists.forEach((list) => {
-    list.dataset.loading = 'false';
-  });
-
-  if (performance.getEntriesByType('navigation').length > 0) {
-    setTimeout(() => hideLoader(), 180);
-  }
-
-  window.addEventListener('pageshow', () => {
-    hideLoader();
-  });
-});
+})();

@@ -331,7 +331,8 @@ a:hover {
   text-decoration: none;
 }
 
-.fj-hidden {
+.fj-hidden,
+[hidden] {
   display: none !important;
 }
 

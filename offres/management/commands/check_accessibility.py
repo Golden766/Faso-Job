@@ -34,7 +34,6 @@ CSS_FILES = [
 
 TEMPLATE_FILES = [
     os.path.join(BASE_DIR, 'templates', 'refonte', 'base.html'),
-    os.path.join(BASE_DIR, 'templates', 'refonte', 'home.html'),
     os.path.join(BASE_DIR, 'templates', 'refonte', 'catalogue.html'),
     os.path.join(BASE_DIR, 'templates', 'refonte', 'offer_detail.html'),
     os.path.join(BASE_DIR, 'templates', 'refonte', 'offer_closed.html'),

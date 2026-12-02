@@ -1,12 +1,12 @@
 {% extends "refonte/base.html" %}
 {% load static %}
 
-{% block title %}Signaler une arnaque — Faso Job{% endblock %}
-{% block meta_description %}Signalez une offre frauduleuse, une demande de frais ou une usurpation d’identité au Burkina Faso. Chaque signalement est examiné par l’équipe Faso Job.{% endblock %}
+{% block title %}Signaler une arnaque — L'emploi au Burkina, source à l'appui{% endblock %}
+{% block meta_description %}L'emploi au Burkina, source à l'appui. Signalez une offre frauduleuse ou une demande de frais. Chaque signalement est examiné.{% endblock %}
 {% block body_class %}has-bottom-nav has-report-page{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/refonte/report.css' %}">
+<link rel="stylesheet" href="{% static 'css/refonte/report.css' %}?v=20261202-1">
 {% endblock %}
 
 {% block extra_js %}
@@ -32,7 +32,6 @@
 
 <header class="fj-report-head">
     <div class="fj-container">
-        <p class="fj-eyebrow">Plateforme citoyenne de salubrité publique</p>
         <h1 class="fj-report-head__title">Signalez une arnaque ou une offre frauduleuse</h1>
         <p class="fj-lead fj-report-head__lead">
             Protégez les chercheurs d’emploi au Burkina Faso. Chaque signalement est
@@ -61,16 +60,11 @@
         <section class="fj-alert fj-alert--danger fj-report-rule" aria-labelledby="rule-title">
             {% include "refonte/partials/icon.html" with name="alert-triangle" extra_class="fj-icon--sm" %}
             <div class="fj-alert__body">
-                <p class="fj-alert__title" id="rule-title">Règle cardinale : tolérance zéro</p>
+                <p class="fj-alert__title" id="rule-title">Ne payez jamais pour postuler</p>
                 <p>
-                    Un recruteur légitime, une institution publique ou une organisation
-                    sérieuse ne demande jamais d’argent pour un dossier, une formation,
-                    un badge ou une promesse d’embauche. Une demande de paiement par
-                    Mobile Money, Wave ou espèces doit vous alerter.
-                </p>
-                <p>
-                    Le paiement ne garantit jamais une embauche. Si on vous le demande,
-                    signalez-le et n’envoyez pas d’argent.
+                    Un recruteur légitime ne demande jamais d’argent pour un dossier,
+                    une formation ou un badge. Si on vous demande un paiement, signalez-le
+                    et n’envoyez rien.
                 </p>
             </div>
         </section>
@@ -100,7 +94,7 @@
                                 Revenir à l’offre
                             </a>
                         {% endif %}
-                        <a class="fj-btn fj-btn--primary" href="{% url 'catalogue' %}">
+                        <a class="fj-btn fj-btn--primary" href="{% url 'home' %}">
                             Consulter les offres
                         </a>
                         <a class="fj-link" href="{% if offer %}{% url 'report_offer' offer.slug %}{% else %}{% url 'report_fraud' %}{% endif %}">
@@ -264,7 +258,7 @@
                     <span class="fj-report-steps__number" aria-hidden="true">1</span>
                     <div>
                         <strong>Réception et vérification</strong>
-                        <span>Nous examinons les éléments et la source de l’annonce.</span>
+                        <span>Nous examinons les éléments et la source de l’offre.</span>
                     </div>
                 </li>
                 <li>
@@ -272,7 +266,7 @@
                     <div>
                         <strong>Qualification humaine</strong>
                         <span>
-                            Si l’annonce est publiée sur Faso Job, elle peut être
+                            Si l’offre est publiée sur Faso Job, elle peut être
                             suspendue le temps de la vérification.
                         </span>
                     </div>
@@ -290,10 +284,12 @@
             </ol>
         </section>
 
-        <section class="fj-alert fj-alert--warning fj-report-paid" aria-labelledby="paid-title">
-            {% include "refonte/partials/icon.html" with name="alert-triangle" extra_class="fj-icon--sm" %}
+        <details class="fj-alert fj-alert--warning fj-report-paid" aria-labelledby="paid-title">
+            <summary class="fj-alert__title" id="paid-title">
+                {% include "refonte/partials/icon.html" with name="alert-triangle" extra_class="fj-icon--sm" %}
+                Vous avez déjà payé ?
+            </summary>
             <div class="fj-alert__body">
-                <h2 class="fj-alert__title" id="paid-title">Vous avez déjà payé ?</h2>
                 <ol class="fj-report-paid__list">
                     <li>
                         <strong>Bloquez le contact.</strong>
@@ -313,31 +309,31 @@
                     </li>
                 </ol>
             </div>
-        </section>
+        </details>
 
-        <section class="fj-panel fj-report-panel" aria-labelledby="privacy-title">
-            <h2 class="fj-report-panel__title" id="privacy-title">
+        <details class="fj-panel fj-report-panel" aria-labelledby="privacy-title">
+            <summary class="fj-report-panel__title" id="privacy-title">
                 {% include "refonte/partials/icon.html" with name="lock" extra_class="fj-icon--sm" %}
                 Vos coordonnées restent privées
-            </h2>
+            </summary>
             <p class="fj-small fj-text-muted">
                 Votre nom, votre e-mail et votre téléphone ne sont jamais publiés.
                 Ils servent uniquement au suivi de votre signalement. Vous pouvez
                 rester anonyme en laissant ces champs vides.
             </p>
-        </section>
+        </details>
 
-        <section class="fj-panel fj-report-panel" aria-labelledby="danger-title">
-            <h2 class="fj-report-panel__title" id="danger-title">
+        <details class="fj-panel fj-report-panel" aria-labelledby="danger-title">
+            <summary class="fj-report-panel__title" id="danger-title">
                 {% include "refonte/partials/icon.html" with name="info" extra_class="fj-icon--sm" %}
                 Danger immédiat
-            </h2>
+            </summary>
             <p class="fj-small fj-text-muted">
                 Si vous êtes en danger ou si vous avez subi une agression, contactez
                 d’abord les services d’urgence locaux. Ce formulaire ne remplace pas
                 une plainte.
             </p>
-        </section>
+        </details>
     </aside>
 </div>
 {% endblock %}
