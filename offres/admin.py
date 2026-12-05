@@ -1,8 +1,11 @@
+from urllib.parse import urlencode
+
 from django.contrib import admin, messages
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Count, Q
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -533,6 +536,7 @@ class OfferAdmin(FasoJobModelAdmin):
         'quarantine_badge',
         'verification_badge',
         'availability_badge',
+        'reports_summary',
         'view_count',
         'created_at',
     )
@@ -560,6 +564,47 @@ class OfferAdmin(FasoJobModelAdmin):
     date_hierarchy = 'created_at'
     list_per_page = 30
     save_on_top = True
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            report_total=Count('reports'),
+            report_open_count=Count(
+                'reports',
+                filter=Q(reports__status=OfferReport.STATUS_OPEN),
+            ),
+            report_reviewed_count=Count(
+                'reports',
+                filter=Q(reports__status=OfferReport.STATUS_REVIEWED),
+            ),
+            report_resolved_count=Count(
+                'reports',
+                filter=Q(reports__status=OfferReport.STATUS_RESOLVED),
+            ),
+            report_ignored_count=Count(
+                'reports',
+                filter=Q(reports__status=OfferReport.STATUS_IGNORED),
+            ),
+        )
+
+    def reports_url(self, obj, status=None):
+        filters = {'offer__id__exact': obj.pk}
+        if status:
+            filters['status__exact'] = status
+        return '{}?{}'.format(
+            reverse('admin:offres_offerreport_changelist'),
+            urlencode(filters),
+        )
+
+    @admin.display(description='signalements')
+    def reports_summary(self, obj):
+        total = obj.report_total
+        active = obj.report_open_count + obj.report_reviewed_count
+        return format_html(
+            '<a href="{}">{} · {} à traiter</a>',
+            self.reports_url(obj),
+            total,
+            active,
+        )
 
     @admin.display(description='statut', ordering='status')
     def status_badge(self, obj):
@@ -682,15 +727,48 @@ class OfferAdmin(FasoJobModelAdmin):
                     )
                 )
 
-        open_reports = obj.reports.filter(
-            status__in=(OfferReport.STATUS_OPEN, OfferReport.STATUS_REVIEWED)
-        ).count()
-        if open_reports:
+        total_reports = obj.report_total
+        if total_reports:
+            rows.append(
+                format_html(
+                    '<div class="fj-admin-check">'
+                    '<span>Signalements liés</span><a href="{}">{}</a></div>',
+                    self.reports_url(obj),
+                    total_reports,
+                )
+            )
+
+        open_reports = obj.report_open_count
+        reviewed_reports = obj.report_reviewed_count
+        active_reports = open_reports + reviewed_reports
+        if active_reports:
             rows.append(
                 format_html(
                     '<div class="fj-admin-check fj-admin-check--danger">'
-                    '<span>Signalements en cours</span>{}</div>',
-                    open_reports,
+                    '<span>Signalements en cours</span>'
+                    '<a href="{}">{}</a></div>',
+                    self.reports_url(obj),
+                    active_reports,
+                )
+            )
+
+        for label, status, count in (
+            ('Ouverts', OfferReport.STATUS_OPEN, open_reports),
+            ('En vérification', OfferReport.STATUS_REVIEWED, reviewed_reports),
+            (
+                'Résolus',
+                OfferReport.STATUS_RESOLVED,
+                obj.report_resolved_count,
+            ),
+            ('Ignorés', OfferReport.STATUS_IGNORED, obj.report_ignored_count),
+        ):
+            rows.append(
+                format_html(
+                    '<div class="fj-admin-check">'
+                    '<span>{}</span><a href="{}">{}</a></div>',
+                    label,
+                    self.reports_url(obj, status),
+                    count,
                 )
             )
 

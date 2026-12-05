@@ -7,13 +7,13 @@
     <meta name="theme-color" content="#176391">
     <meta name="description" content="{% block meta_description %}L'emploi au Burkina, source à l'appui : offres d’emploi, stages et missions avec leur source et leurs modalités de candidature.{% endblock %}">
     <title>{% block title %}Faso Job — L'emploi au Burkina, source à l'appui{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/refonte/tokens.css' %}?v=20261201-1">
-    <link rel="stylesheet" href="{% static 'css/refonte/base.css' %}?v=20261202-1">
-    <link rel="stylesheet" href="{% static 'css/refonte/components.css' %}?v=20261202-2">
+    <link rel="stylesheet" href="{% static 'css/refonte/tokens.css' %}?v=20261204-1">
+    <link rel="stylesheet" href="{% static 'css/refonte/base.css' %}?v=20261204-1">
+    <link rel="stylesheet" href="{% static 'css/refonte/components.css' %}?v=20261204-1">
     <link rel="stylesheet" href="{% static 'css/refonte/pages.css' %}?v=20261201-5">
     {% block extra_head %}{% endblock %}
 </head>
-<body class="{% block body_class %}has-bottom-nav{% endblock %}">
+<body class="{% block body_class %}{% endblock %}">
     {% include "refonte/partials/icons.html" %}
     <a class="fj-skip-link" href="#contenu">Aller au contenu</a>
     {% include "refonte/partials/header.html" %}
@@ -25,9 +25,9 @@
     </main>
 
     {% include "refonte/partials/footer.html" %}
-    {% include "refonte/partials/mobile_nav.html" %}
     <script src="{% static 'js/favorites.js' %}?v=20261201-1" defer></script>
     <script src="{% static 'js/public_loading.js' %}?v=20261201-1" defer></script>
+    <script src="{% static 'js/navigation.js' %}?v=20261204-1" defer></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

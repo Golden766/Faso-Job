@@ -15,13 +15,12 @@
                 Favoris <span class="fj-favorites-count" data-favorites-count aria-live="polite" hidden>0</span>
             </a>
             <a class="fj-nav__link{% if active_nav == 'method' %} is-active{% endif %}" href="{% url 'method' %}">Comment ça marche ?</a>
-            <a class="fj-nav__link{% if active_nav == 'submit' %} is-active{% endif %}" href="{% url 'submit_offer' %}">Publier une offre</a>
         </nav>
 
         <div class="fj-header__actions">
             <a class="fj-btn fj-btn--primary fj-header__cta" href="{% url 'submit_offer' %}">Publier une offre</a>
-            <details class="fj-menu">
-                <summary aria-label="Ouvrir le menu de navigation">
+            <details class="fj-menu" data-navigation-menu>
+                <summary aria-label="Ouvrir le menu de navigation" data-navigation-menu-toggle>
                     {% include "refonte/partials/icon.html" with name="menu" %}
                 </summary>
                 <nav class="fj-menu__panel" aria-label="Navigation mobile">
@@ -31,8 +30,8 @@
                     </a>
                     <a class="fj-menu__link" href="{% url 'method' %}">Comment ça marche ?</a>
                     <a class="fj-menu__link" href="{% url 'report_fraud' %}">Signaler une arnaque</a>
-                    <div class="fj-menu__divider" aria-hidden="true"></div>
-                    <a class="fj-menu__link" href="{% url 'submit_offer' %}">Publier une offre</a>
+                    <div class="fj-menu__divider fj-menu__submit-divider" aria-hidden="true"></div>
+                    <a class="fj-menu__link fj-menu__submit-link" href="{% url 'submit_offer' %}">Publier une offre</a>
                 </nav>
             </details>
         </div>

@@ -160,6 +160,46 @@ class ActivityReportContentTest(TestCase):
         self.assertContains(response, 'Publiée')
         self.assertContains(response, 'Source vérifiée')
 
+    def test_offer_admin_links_to_its_reports_and_shows_statuses(self):
+        for status in (
+            OfferReport.STATUS_OPEN,
+            OfferReport.STATUS_REVIEWED,
+            OfferReport.STATUS_RESOLVED,
+            OfferReport.STATUS_IGNORED,
+        ):
+            OfferReport.objects.create(
+                offer=self.published,
+                reason=OfferReport.REASON_FEES,
+                suspect_title='Annonce suspecte',
+                status=status,
+            )
+
+        report_list_url = reverse('admin:offres_offerreport_changelist')
+        offer_filter = {'offer__id__exact': str(self.published.pk)}
+        response = self.client.get(reverse('admin:offres_offer_changelist'))
+
+        self.assertContains(
+            response,
+            f'{report_list_url}?offer__id__exact={self.published.pk}',
+        )
+        self.assertContains(response, '4 · 2 à traiter')
+
+        detail_response = self.client.get(
+            reverse('admin:offres_offer_change', args=[self.published.pk])
+        )
+        self.assertContains(detail_response, 'Signalements liés')
+        self.assertContains(detail_response, 'Signalements en cours')
+        for label in ('Ouverts', 'En vérification', 'Résolus', 'Ignorés'):
+            self.assertContains(detail_response, label)
+        self.assertContains(
+            detail_response,
+            f'{report_list_url}?offer__id__exact={self.published.pk}'
+            '&amp;status__exact=open',
+        )
+
+        filtered_response = self.client.get(report_list_url, offer_filter)
+        self.assertEqual(filtered_response.context['cl'].result_count, 4)
+
 
 class ExpiredOffersAdminTest(TestCase):
     def setUp(self):

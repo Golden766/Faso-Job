@@ -4,10 +4,10 @@
 
 {% block title %}{{ offer.title }} — L'emploi au Burkina, source à l'appui{% endblock %}
 {% block meta_description %}{{ meta_description }}{% endblock %}
-{% block body_class %}has-bottom-nav has-detail-apply{% endblock %}
+{% block body_class %}has-detail-apply{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/refonte/detail.css' %}?v=20261202-2">
+<link rel="stylesheet" href="{% static 'css/refonte/detail.css' %}?v=20261204-1">
 {% endblock %}
 
 {% block content %}
@@ -51,10 +51,20 @@
                     {% include "refonte/partials/icon.html" with name="heart" extra_class="fj-icon--sm" %}
                     <span class="fj-detail-action__label" data-favorite-label>Ajouter aux favoris</span>
                 </button>
-                <button class="fj-btn fj-btn--secondary fj-btn--sm fj-detail-action--icon" type="button" data-copy-link aria-label="Partager l’offre">
+                <button class="fj-btn fj-btn--secondary fj-btn--sm fj-detail-action--icon" type="button" data-copy-link data-share-url="{% url 'offer_detail' offer.slug %}" aria-label="Partager l’offre">
                     {% include "refonte/partials/icon.html" with name="share" extra_class="fj-icon--sm" %}
                     <span class="fj-detail-action__label">Partager l’offre</span>
                 </button>
+            </div>
+
+            <div class="fj-alert fj-share-feedback" data-share-feedback hidden>
+                <span data-share-feedback-success aria-hidden="true">
+                    {% include "refonte/partials/icon.html" with name="check-circle" extra_class="fj-icon--sm" %}
+                </span>
+                <span data-share-feedback-error aria-hidden="true" hidden>
+                    {% include "refonte/partials/icon.html" with name="alert-triangle" extra_class="fj-icon--sm" %}
+                </span>
+                <span data-share-feedback-message></span>
             </div>
         </div>
 
@@ -512,5 +522,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/offer_detail.js' %}?v=20261109-1" defer></script>
+<script src="{% static 'js/offer_detail.js' %}?v=20261202-1" defer></script>
 {% endblock %}

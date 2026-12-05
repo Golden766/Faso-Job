@@ -3,6 +3,7 @@ import tempfile
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+from bs4 import BeautifulSoup
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 import re
@@ -140,6 +141,50 @@ class CatalogueViewTest(TestCase):
 
         self.assertContains(response, 'Aucune offre n’est publiée pour le moment')
         self.assertNotContains(response, 'Aucune offre ne correspond à ces critères')
+
+    def test_catalogue_search_head_has_no_publish_button(self):
+        make_published_offer('Offre disponible')
+        response = self.client.get(reverse('home'))
+
+        head = BeautifulSoup(response.content, 'html.parser').select_one('.fj-page-head')
+        self.assertIsNotNone(head)
+        self.assertNotIn('Publier une offre', head.get_text(' ', strip=True))
+        # Le lien reste accessible depuis le menu de navigation.
+        self.assertContains(response, f'href="{reverse("submit_offer")}"')
+
+    def test_header_keeps_publish_cta_without_duplicate_or_bottom_nav(self):
+        response = self.client.get(reverse('home'))
+        soup = BeautifulSoup(response.content, 'html.parser')
+        submit_url = reverse('submit_offer')
+
+        desktop_nav_urls = [
+            link.get('href') for link in soup.select('.fj-nav a')
+        ]
+        mobile_menu_urls = [
+            link.get('href') for link in soup.select('.fj-menu__panel a')
+        ]
+
+        self.assertNotIn(submit_url, desktop_nav_urls)
+        self.assertEqual(
+            soup.select_one('.fj-header__cta').get('href'),
+            submit_url,
+        )
+        self.assertIn(submit_url, mobile_menu_urls)
+        self.assertIsNone(soup.select_one('.fj-bottom-nav'))
+        self.assertContains(response, 'js/navigation.js')
+
+    def test_catalogue_cards_link_a_report_to_each_offer(self):
+        offer = make_published_offer('Offre à signaler')
+        response = self.client.get(reverse('home'))
+
+        self.assertContains(
+            response,
+            f'href="{reverse("report_offer", args=[offer.slug])}"',
+        )
+        self.assertContains(
+            response,
+            'aria-label="Signaler l’offre : Offre à signaler"',
+        )
 
     def test_catalogue_keeps_filtered_empty_state_when_offers_exist(self):
         make_published_offer('Offre disponible')
@@ -317,6 +362,11 @@ class OfferDetailViewTest(TestCase):
         self.assertContains(response, 'fj-detail-apply-bar')
         self.assertContains(response, 'data-copy-link')
         self.assertContains(response, 'data-share-status')
+        self.assertContains(response, 'data-share-feedback')
+        self.assertContains(
+            response,
+            f'data-share-url="{reverse("offer_detail", args=[offer.slug])}"',
+        )
 
     def test_detail_expired_offer_is_not_public(self):
         offer = make_published_offer(
@@ -584,6 +634,21 @@ class ReportFraudViewTest(TestCase):
         response = self.client.get(reverse('offer_detail', args=[offer.slug]))
 
         self.assertContains(response, reverse('report_offer', args=[offer.slug]))
+
+    def test_offer_report_submission_is_attached_to_the_offer(self):
+        offer = make_published_offer('Offre à signaler')
+
+        response = self.client.post(
+            reverse('report_offer', args=[offer.slug]),
+            self.valid_payload(),
+        )
+
+        self.assertRedirects(
+            response,
+            f'{reverse("report_offer", args=[offer.slug])}?recu=1',
+        )
+        report = OfferReport.objects.get()
+        self.assertEqual(report.offer, offer)
 
     def test_expired_offer_cannot_be_reported_from_the_public_site(self):
         offer = make_published_offer('Offre expirée', deadline='2026-10-01')

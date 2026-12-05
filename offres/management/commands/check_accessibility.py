@@ -43,7 +43,6 @@ TEMPLATE_FILES = [
     os.path.join(BASE_DIR, 'templates', 'refonte', 'styleguide.html'),
     os.path.join(BASE_DIR, 'templates', 'refonte', 'partials', 'header.html'),
     os.path.join(BASE_DIR, 'templates', 'refonte', 'partials', 'footer.html'),
-    os.path.join(BASE_DIR, 'templates', 'refonte', 'partials', 'mobile_nav.html'),
     os.path.join(BASE_DIR, 'templates', 'refonte', 'partials', 'offer_card.html'),
     os.path.join(BASE_DIR, 'templates', 'refonte', 'partials', 'catalogue_filters.html'),
 ]

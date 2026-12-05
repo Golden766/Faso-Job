@@ -89,20 +89,30 @@ Attend un objet `offer` avec, si possible, `deadline_urgency`,
     <div class="fj-offer-card__footer">
         <span class="fj-small">{{ offer.application_channel_label }}</span>
         <span class="fj-offer-card__posted">{{ offer.created_at|publication }}</span>
-        <button
-            class="fj-btn fj-btn--secondary fj-btn--sm fj-favorite-button fj-favorite-button--icon"
-            type="button"
-            data-favorite-toggle
-            data-favorite-id="{{ offer.pk }}"
-            data-favorite-title="{{ offer.title }}"
-            data-favorite-company="{{ offer.company_name|default:'Employeur non précisé' }}"
-            data-favorite-url="{% url 'offer_detail' offer.slug %}"
-            aria-pressed="false"
-            aria-label="Ajouter aux favoris"
-            hidden
-        >
-            {% include "refonte/partials/icon.html" with name="heart" extra_class="fj-icon--sm" %}
-            <span class="fj-sr-only" data-favorite-label>Ajouter aux favoris</span>
-        </button>
+        <div class="fj-offer-card__actions">
+            <a
+                class="fj-btn fj-btn--ghost fj-btn--sm fj-offer-card__report"
+                href="{% url 'report_offer' offer.slug %}"
+                aria-label="Signaler l’offre : {{ offer.title }}"
+            >
+                {% include "refonte/partials/icon.html" with name="flag" extra_class="fj-icon--sm" %}
+                <span>Signaler</span>
+            </a>
+            <button
+                class="fj-btn fj-btn--secondary fj-btn--sm fj-favorite-button fj-favorite-button--icon"
+                type="button"
+                data-favorite-toggle
+                data-favorite-id="{{ offer.pk }}"
+                data-favorite-title="{{ offer.title }}"
+                data-favorite-company="{{ offer.company_name|default:'Employeur non précisé' }}"
+                data-favorite-url="{% url 'offer_detail' offer.slug %}"
+                aria-pressed="false"
+                aria-label="Ajouter aux favoris"
+                hidden
+            >
+                {% include "refonte/partials/icon.html" with name="heart" extra_class="fj-icon--sm" %}
+                <span class="fj-sr-only" data-favorite-label>Ajouter aux favoris</span>
+            </button>
+        </div>
     </div>
 </article>

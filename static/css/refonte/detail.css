@@ -44,6 +44,16 @@
   margin-bottom: var(--fj-space-5);
 }
 
+/* Retour visible du partage : succès (vert) ou échec (rouge). */
+.fj-share-feedback {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.fj-share-feedback[hidden] {
+  display: none !important;
+}
+
 .fj-back-link {
   display: inline-flex;
   align-items: center;
@@ -443,7 +453,7 @@
 .fj-detail-apply-bar {
   position: fixed;
   right: 0;
-  bottom: calc(var(--fj-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+  bottom: env(safe-area-inset-bottom, 0px);
   left: 0;
   z-index: 55;
   display: flex;
