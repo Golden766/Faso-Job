@@ -1213,9 +1213,6 @@
     display: none;
   }
 
-  .fj-brand__tagline {
-    display: block;
-  }
 }
 
 @media (min-width: 1024px) {

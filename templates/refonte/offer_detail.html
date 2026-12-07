@@ -7,7 +7,7 @@
 {% block body_class %}has-detail-apply{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/refonte/detail.css' %}?v=20261204-1">
+<link rel="stylesheet" href="{% static 'css/refonte/detail.css' %}?v=20261205-1">
 {% endblock %}
 
 {% block content %}
@@ -501,12 +501,12 @@
 {% if applications_open and application_cta_url %}
     <div class="fj-detail-apply-bar">
         <div class="fj-detail-apply-bar__copy">
-            <span class="fj-detail-apply-bar__label">{{ offer.application_channel_label }}</span>
+            <span class="fj-detail-apply-bar__label">Candidature</span>
             <span class="fj-detail-apply-bar__title">
                 {% if offer.deadline %}
-                    Clôture le {{ offer.deadline|date:"d/m/Y" }}{% if offer.deadline_time %} à {{ offer.deadline_time|time:"H:i" }}{% endif %}
+                    Postuler avant le {{ offer.deadline|date:"d/m/Y" }}{% if offer.deadline_time %} à {{ offer.deadline_time|time:"H:i" }}{% endif %}
                 {% else %}
-                    Date de clôture non précisée
+                    Date limite non précisée
                 {% endif %}
             </span>
         </div>

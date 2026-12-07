@@ -454,12 +454,13 @@
   }
 
   .fj-home__notice {
-    gap: var(--fj-space-2);
-    margin-top: var(--fj-space-1);
+    display: none;
   }
+}
 
-  .fj-home__notice .fj-link {
-    min-height: 1.75rem;
+@media (min-width: 768px) {
+  .fj-home__tagline {
+    display: none;
   }
 }
 

@@ -157,6 +157,10 @@ class CatalogueViewTest(TestCase):
         soup = BeautifulSoup(response.content, 'html.parser')
         submit_url = reverse('submit_offer')
 
+        header = soup.select_one('.fj-header')
+        self.assertIsNotNone(header)
+        self.assertNotIn("L'emploi au Burkina, source à l'appui", header.get_text(' ', strip=True))
+
         desktop_nav_urls = [
             link.get('href') for link in soup.select('.fj-nav a')
         ]

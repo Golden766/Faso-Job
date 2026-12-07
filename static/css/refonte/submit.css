@@ -199,6 +199,14 @@
 }
 
 @media (max-width: 767px) {
+  .fj-submit-head {
+    padding-block: var(--fj-space-3) var(--fj-space-4);
+  }
+
+  .fj-submit-head__lead {
+    font-size: var(--fj-text-md);
+  }
+
   .fj-form-progress__label,
   .fj-submit-head__facts {
     display: none;

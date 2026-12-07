@@ -6,7 +6,7 @@
 {% block body_class %}has-report-page{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/refonte/report.css' %}?v=20261202-1">
+<link rel="stylesheet" href="{% static 'css/refonte/report.css' %}?v=20261205-1">
 {% endblock %}
 
 {% block extra_js %}
@@ -34,9 +34,7 @@
     <div class="fj-container">
         <h1 class="fj-report-head__title">Signalez une arnaque ou une offre frauduleuse</h1>
         <p class="fj-lead fj-report-head__lead">
-            Protégez les chercheurs d’emploi au Burkina Faso. Chaque signalement est
-            examiné manuellement par notre équipe. Il ne modifie pas automatiquement
-            le statut d’une offre.
+            Protégez les chercheurs d’emploi : décrivez les faits utiles.
         </p>
 
         {% if offer %}
@@ -283,33 +281,6 @@
                 </li>
             </ol>
         </section>
-
-        <details class="fj-alert fj-alert--warning fj-report-paid" aria-labelledby="paid-title">
-            <summary class="fj-alert__title" id="paid-title">
-                {% include "refonte/partials/icon.html" with name="alert-triangle" extra_class="fj-icon--sm" %}
-                Vous avez déjà payé ?
-            </summary>
-            <div class="fj-alert__body">
-                <ol class="fj-report-paid__list">
-                    <li>
-                        <strong>Bloquez le contact.</strong>
-                        Ne répondez plus et conservez la conversation.
-                    </li>
-                    <li>
-                        <strong>Gardez les preuves.</strong>
-                        Capturez les messages, le reçu et les coordonnées utilisées.
-                    </li>
-                    <li>
-                        <strong>Alertez votre opérateur.</strong>
-                        Signalez le transfert Mobile Money ou Wave à votre opérateur.
-                    </li>
-                    <li>
-                        <strong>Déposez plainte.</strong>
-                        Adressez-vous aux autorités compétentes avec vos preuves.
-                    </li>
-                </ol>
-            </div>
-        </details>
 
         <details class="fj-panel fj-report-panel" aria-labelledby="privacy-title">
             <summary class="fj-report-panel__title" id="privacy-title">

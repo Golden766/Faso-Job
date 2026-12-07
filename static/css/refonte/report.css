@@ -197,6 +197,25 @@
   font-weight: var(--fj-weight-semibold);
 }
 
+@media (max-width: 767px) {
+  .fj-report-head {
+    padding-block: var(--fj-space-3) var(--fj-space-4);
+  }
+
+  .fj-report-head__lead {
+    font-size: var(--fj-text-md);
+  }
+
+  .fj-report-layout {
+    padding-block: var(--fj-space-4) var(--fj-space-8);
+  }
+
+  .fj-report-context {
+    margin-top: var(--fj-space-3);
+  }
+
+}
+
 .fj-report-card {
   display: grid;
   gap: var(--fj-space-4);

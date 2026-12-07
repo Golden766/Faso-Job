@@ -46,6 +46,16 @@
   max-width: 54rem;
 }
 
+@media (max-width: 767px) {
+  .fj-method-hero {
+    padding-block: var(--fj-space-3) var(--fj-space-4);
+  }
+
+  .fj-method-hero__lead {
+    font-size: var(--fj-text-md);
+  }
+}
+
 /* --------------------------------------------------------------------------
    Principes de la plateforme
    -------------------------------------------------------------------------- */
