@@ -462,7 +462,7 @@
   padding: 0.625rem var(--fj-gutter);
   border-top: 1px solid var(--fj-border);
   background: var(--fj-surface);
-  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--fj-fixed-shadow);
 }
 
 .fj-detail-apply-bar__copy {

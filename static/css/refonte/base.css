@@ -76,7 +76,7 @@ a:hover {
 }
 
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 3px solid var(--fj-primary-soft);
+  outline: 3px solid var(--fj-action);
   outline-offset: 2px;
   border-radius: var(--fj-radius-sm);
 }
@@ -320,8 +320,8 @@ a:hover {
   transform: translateY(-200%);
   padding: var(--fj-space-3) var(--fj-space-4);
   border-radius: var(--fj-radius);
-  background: var(--fj-ink);
-  color: #ffffff;
+  background: var(--fj-solid-bg);
+  color: var(--fj-on-solid);
   font-weight: var(--fj-weight-semibold);
   transition: transform var(--fj-transition);
 }

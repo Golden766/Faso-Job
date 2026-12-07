@@ -45,9 +45,9 @@
   overflow: hidden;
   padding-block: var(--fj-space-10) var(--fj-space-12);
   background:
-    radial-gradient(circle at 12% 18%, rgba(108, 171, 221, 0.28), transparent 42%),
-    radial-gradient(circle at 88% 8%, rgba(22, 132, 95, 0.12), transparent 38%),
-    linear-gradient(180deg, #ffffff 0%, var(--fj-canvas) 100%);
+    radial-gradient(circle at 12% 18%, var(--fj-primary-alpha-28), transparent 42%),
+    radial-gradient(circle at 88% 8%, var(--fj-secondary-alpha-12), transparent 38%),
+    linear-gradient(180deg, var(--fj-surface) 0%, var(--fj-canvas) 100%);
   border-bottom: 1px solid var(--fj-border);
 }
 
@@ -58,7 +58,7 @@
   width: 26rem;
   height: 26rem;
   border-radius: var(--fj-radius-full);
-  background: radial-gradient(circle, rgba(23, 99, 145, 0.08), transparent 68%);
+  background: radial-gradient(circle, var(--fj-primary-alpha-08), transparent 68%);
   pointer-events: none;
 }
 
@@ -79,7 +79,7 @@
   gap: 0.4rem;
   justify-self: start;
   padding: 0.3rem 0.7rem;
-  border: 1px solid #cfe6f5;
+  border: 1px solid var(--fj-primary-border);
   border-radius: var(--fj-radius-full);
   background: var(--fj-primary-pale);
   color: var(--fj-primary-strong);
@@ -110,7 +110,7 @@
   padding: var(--fj-space-3);
   border: 1px solid var(--fj-border);
   border-radius: var(--fj-radius-lg);
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--fj-surface-alpha-92);
   box-shadow: var(--fj-shadow-2);
 }
 
@@ -174,7 +174,7 @@
 }
 
 .fj-type-card:hover {
-  border-color: var(--fj-primary-soft);
+  border-color: var(--fj-action);
   box-shadow: var(--fj-shadow-2);
   text-decoration: none;
   transform: translateY(-1px);
@@ -282,7 +282,7 @@
   height: 2rem;
   border-radius: var(--fj-radius-full);
   background: var(--fj-primary);
-  color: #ffffff;
+  color: var(--fj-on-action);
   font-size: var(--fj-text-sm);
   font-weight: var(--fj-weight-heavy);
   box-shadow: var(--fj-shadow-2);
@@ -321,7 +321,7 @@
   padding: var(--fj-space-6);
   border: 1px solid var(--fj-border);
   border-radius: var(--fj-radius-xl);
-  background: linear-gradient(135deg, #ffffff 0%, var(--fj-primary-pale) 100%);
+  background: linear-gradient(135deg, var(--fj-surface) 0%, var(--fj-primary-pale) 100%);
   box-shadow: var(--fj-shadow-1);
 }
 
@@ -586,7 +586,7 @@
   padding-inline: 0.25rem;
   border-radius: var(--fj-radius-full);
   background: var(--fj-primary);
-  color: #ffffff;
+  color: var(--fj-on-action);
   font-size: var(--fj-text-xs);
   font-weight: var(--fj-weight-bold);
 }
@@ -737,13 +737,13 @@
 
 .fj-chip--removable {
   background: var(--fj-primary-pale);
-  border-color: #cfe6f5;
+  border-color: var(--fj-primary-border);
   color: var(--fj-primary-strong);
   text-decoration: none;
 }
 
 .fj-chip--removable:hover {
-  border-color: var(--fj-primary-soft);
+  border-color: var(--fj-action);
   text-decoration: none;
 }
 

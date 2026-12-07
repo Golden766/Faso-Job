@@ -181,13 +181,13 @@
 .fj-form-progress__button.is-current .fj-form-progress__number {
   border-color: var(--fj-primary);
   background: var(--fj-primary);
-  color: #ffffff;
+  color: var(--fj-on-action);
 }
 
 .fj-form-progress__button.is-complete .fj-form-progress__number {
   border-color: var(--fj-secondary);
   background: var(--fj-secondary);
-  color: #ffffff;
+  color: var(--fj-on-action);
 }
 
 .fj-form-progress__button:disabled {
@@ -488,7 +488,7 @@
 }
 
 .fj-submit-warning .fj-link:hover {
-  color: #92400e;
+  color: var(--fj-warning-text);
 }
 
 @media (min-width: 1024px) {

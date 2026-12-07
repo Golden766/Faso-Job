@@ -1,4 +1,5 @@
 import tempfile
+from pathlib import Path
 
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -905,6 +906,63 @@ class MethodViewTest(TestCase):
             response,
             f'href="{reverse("method")}#controle-des-annonces"',
         )
+
+
+class RefonteColorTokensTest(TestCase):
+    def setUp(self):
+        self.project_root = Path(__file__).resolve().parents[1]
+        self.css_dir = self.project_root / 'static' / 'css' / 'refonte'
+
+    def test_action_and_input_tokens_are_defined(self):
+        tokens = (self.css_dir / 'tokens.css').read_text(encoding='utf-8')
+
+        for name in (
+            '--fj-action:',
+            '--fj-action-hover:',
+            '--fj-on-action:',
+            '--fj-primary-border:',
+            '--fj-input-border:',
+            '--fj-danger-hover:',
+            '--fj-solid-bg:',
+            '--fj-on-solid:',
+        ):
+            self.assertIn(name, tokens)
+
+    def test_hex_and_rgba_colors_are_not_used_outside_tokens(self):
+        forbidden = re.compile(r'#[0-9a-fA-F]{3,8}|rgba?\(')
+
+        for css_file in self.css_dir.glob('*.css'):
+            if css_file.name == 'tokens.css':
+                continue
+            content = css_file.read_text(encoding='utf-8')
+            matches = forbidden.findall(content)
+            self.assertEqual(matches, [], css_file.name)
+
+    def test_base_loads_incremented_refonte_css_versions(self):
+        base = (self.project_root / 'templates' / 'refonte' / 'base.html').read_text(
+            encoding='utf-8'
+        )
+
+        for css_name in ('tokens.css', 'base.css', 'components.css', 'pages.css'):
+            self.assertIn(
+                "css/refonte/" + css_name + "' %}?v=20261207-13",
+                base,
+            )
+
+    def test_theme_controls_and_initial_script_are_present(self):
+        base = (self.project_root / 'templates' / 'refonte' / 'base.html').read_text(
+            encoding='utf-8'
+        )
+        header = (
+            self.project_root / 'templates' / 'refonte' / 'partials' / 'header.html'
+        ).read_text(encoding='utf-8')
+
+        self.assertIn('js/theme-init.js', base)
+        self.assertIn('js/theme.js', base)
+        self.assertIn('data-fj-theme-color="light"', base)
+        self.assertIn('data-fj-theme-color="dark"', base)
+        self.assertIn('data-theme-toggle', header)
+        self.assertIn('aria-label="Thème: automatique"', header)
 
 
 class StyleguideViewTest(TestCase):

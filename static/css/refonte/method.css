@@ -28,7 +28,7 @@
   padding-block: var(--fj-space-5) var(--fj-space-6);
   border-bottom: 1px solid var(--fj-border);
   background:
-    radial-gradient(circle at 8% 0%, rgba(108, 171, 221, 0.18), transparent 45%),
+    radial-gradient(circle at 8% 0%, var(--fj-primary-alpha-18), transparent 45%),
     linear-gradient(180deg, var(--fj-surface) 0%, var(--fj-canvas) 100%);
 }
 

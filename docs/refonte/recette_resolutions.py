@@ -28,6 +28,8 @@ PAGES = [
     ("methode", "/comment-ca-marche/"),
     ("proposer", "/proposer-une-annonce/"),
     ("signaler", "/signaler-une-arnaque/"),
+    ("favoris", "/favoris/"),
+    ("styleguide", "/styleguide/"),
 ]
 
 WIDTHS = [360, 390, 768, 1024, 1280]
@@ -164,20 +166,29 @@ def main():
     for name, path in PAGES:
         url = BASE + path
         client.navigate(url)
-        line = []
-        for width in WIDTHS:
-            client.set_viewport(width, 900)
-            time.sleep(0.35)
-            result = client.evaluate(MEASURE)
-            if result is None:
-                line.append("%d:?" % width)
-                continue
-            if result["overflow"]:
-                problems.append((name, width, result["bad"]))
-                line.append("%d:DEBORDE" % width)
+        for theme_name in ("clair", "sombre"):
+            if theme_name == "sombre":
+                client.evaluate(
+                    "document.documentElement.setAttribute('data-theme','dark')"
+                )
             else:
-                line.append("%d:ok" % width)
-        print("  %-14s %s" % (name, "  ".join(line)))
+                client.evaluate(
+                    "document.documentElement.setAttribute('data-theme','light')"
+                )
+            line = []
+            for width in WIDTHS:
+                client.set_viewport(width, 900)
+                time.sleep(0.35)
+                result = client.evaluate(MEASURE)
+                if result is None:
+                    line.append("%d:?" % width)
+                    continue
+                if result["overflow"]:
+                    problems.append((name + "-" + theme_name, width, result["bad"]))
+                    line.append("%d:DEBORDE" % width)
+                else:
+                    line.append("%d:ok" % width)
+            print("  %-14s %-6s %s" % (name, theme_name, "  ".join(line)))
 
     print()
     if problems:

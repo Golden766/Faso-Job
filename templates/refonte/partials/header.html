@@ -17,6 +17,11 @@
         </nav>
 
         <div class="fj-header__actions">
+            <button class="fj-theme-button" type="button" data-theme-toggle aria-label="Thème: automatique" aria-describedby="fj-theme-status">
+                {% include "refonte/partials/icon.html" with name="moon" extra_class="fj-theme-button__icon" %}
+                <span class="fj-theme-button__label">Thème</span>
+            </button>
+            <span class="fj-sr-only" id="fj-theme-status" aria-live="polite" data-theme-status>Thème automatique</span>
             <a class="fj-btn fj-btn--primary fj-header__cta" href="{% url 'submit_offer' %}">Publier une offre</a>
             <details class="fj-menu" data-navigation-menu>
                 <summary aria-label="Ouvrir le menu de navigation" data-navigation-menu-toggle>
@@ -29,6 +34,11 @@
                     </a>
                     <a class="fj-menu__link" href="{% url 'method' %}">Comment ça marche ?</a>
                     <a class="fj-menu__link" href="{% url 'report_fraud' %}">Signaler une arnaque</a>
+                    <button class="fj-menu__theme" type="button" data-theme-toggle aria-label="Thème: automatique" aria-describedby="fj-theme-status-mobile">
+                        {% include "refonte/partials/icon.html" with name="moon" extra_class="fj-theme-button__icon" %}
+                        <span>Thème: <span data-theme-label>Automatique</span></span>
+                    </button>
+                    <span class="fj-sr-only" id="fj-theme-status-mobile" aria-live="polite" data-theme-status>Thème automatique</span>
                     <div class="fj-menu__divider fj-menu__submit-divider" aria-hidden="true"></div>
                     <a class="fj-menu__link fj-menu__submit-link" href="{% url 'submit_offer' %}">Publier une offre</a>
                 </nav>
