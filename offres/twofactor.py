@@ -31,8 +31,9 @@ ISSUER = 'Faso Job'
 
 
 def _encryption_key():
-    """Derive une cle AES de 32 octets depuis la cle du projet."""
-    digest = hashlib.sha256(settings.SECRET_KEY.encode('utf-8')).digest()
+    """Derive une cle AES depuis une cle de double authentification dediee."""
+    key_material = getattr(settings, 'TWO_FACTOR_KEY', '') or settings.SECRET_KEY
+    digest = hashlib.sha256(key_material.encode('utf-8')).digest()
     return base64.urlsafe_b64encode(digest)
 
 
@@ -88,6 +89,21 @@ def verify_code(secret, code, at=None):
         if hmac.compare_digest(_hotp(secret, counter + drift), candidate):
             return True
     return False
+
+
+def verify_code_counter(secret, code, at=None):
+    """Renvoie le compteur TOTP valide, sans accepter deux fois le meme pas."""
+    candidate = (code or '').strip().replace(' ', '')
+    if not candidate.isdigit() or len(candidate) != TOTP_DIGITS:
+        return None
+
+    moment = at if at is not None else time.time()
+    counter = int(moment // TOTP_PERIOD)
+    for drift in range(-TOTP_WINDOW, TOTP_WINDOW + 1):
+        tested = counter + drift
+        if hmac.compare_digest(_hotp(secret, tested), candidate):
+            return tested
+    return None
 
 
 def provisioning_uri(secret, account):

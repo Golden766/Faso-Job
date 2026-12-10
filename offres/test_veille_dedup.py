@@ -108,6 +108,20 @@ class DuplicateDetectionTestCase(TestCase):
         self.assertEqual(len(matches), 1)
         self.assertIn('Meme lien de source', ' '.join(matches[0][2]))
 
+    def test_offer_source_url_is_compared_as_a_known_link(self):
+        source_url = 'https://emplois.exemple.bf/offre/identique'
+        self.offer.source_url = source_url
+        self.offer.save(update_fields=['source_url'])
+
+        score, reasons = dedup.compare(
+            self.offer,
+            {'title': 'Poste entierement different'},
+            source_url=source_url,
+        )
+
+        self.assertGreaterEqual(score, dedup.SEUIL_DOUBLON)
+        self.assertIn('Meme lien de source.', reasons)
+
     def test_nothing_is_deleted(self):
         """Un rapprochement ne modifie rien au catalogue."""
         before = Offer.objects.count()

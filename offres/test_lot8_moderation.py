@@ -44,6 +44,20 @@ def make_blacklist(phone='', organization='', email=''):
 
 
 class NormalizationTest(TestCase):
+    def test_normalize_digits_accepts_burkinabe_formats(self):
+        self.assertEqual(
+            moderation.normalize_digits('+226 70 11 22 33'),
+            '22670112233',
+        )
+        self.assertEqual(
+            moderation.normalize_digits('70 11 22 33'),
+            '22670112233',
+        )
+        self.assertEqual(
+            moderation.normalize_digits('0022670112233'),
+            '22670112233',
+        )
+
     def test_normalize_digits_keeps_only_digits(self):
         self.assertEqual(moderation.normalize_digits('+226 70-00 00.00'), '22670000000')
 
@@ -306,8 +320,20 @@ class PublicSubmissionFlowTest(TestCase):
 
 
 class ViewCounterTest(TestCase):
+    def test_anonymous_visit_without_session_cookie_creates_no_visit_row(self):
+        offer = make_offer()
+
+        self.client.get(f'/offre/{offer.slug}/')
+
+        offer.refresh_from_db()
+        self.assertEqual(offer.view_count, 0)
+        self.assertEqual(OfferView.objects.count(), 0)
+
     def test_offer_view_is_counted_once_per_session(self):
         offer = make_offer()
+        session = self.client.session
+        session['visitor'] = True
+        session.save()
 
         self.client.get(f'/offre/{offer.slug}/')
         self.client.get(f'/offre/{offer.slug}/')
@@ -343,6 +369,9 @@ class ViewCounterTest(TestCase):
 
     def test_counter_is_not_shown_to_the_public(self):
         offer = make_offer()
+        session = self.client.session
+        session['visitor'] = True
+        session.save()
         self.client.get(f'/offre/{offer.slug}/')
         offer.refresh_from_db()
         self.assertEqual(offer.view_count, 1)

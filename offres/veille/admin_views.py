@@ -18,6 +18,7 @@ la liste des offres.
 """
 
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -141,6 +142,8 @@ def _announcement(pk):
 @admin.site.admin_view
 def veille_dashboard_view(request):
     """Page unique du Centre de veille."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
     context = admin.site.each_context(request)
 
     if request.method == 'POST':

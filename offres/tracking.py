@@ -20,9 +20,9 @@ def _session_key(request):
     """Clé de session stable, sans donnée personnelle."""
     if not hasattr(request, 'session'):
         return None
-    if not request.session.session_key:
-        request.session.save()
-    return request.session.session_key
+    # Ne pas appeler save() ici : une simple visite publique ne doit pas
+    # créer une ligne django_session pour chaque visiteur anonyme.
+    return request.session.session_key or None
 
 
 def register_offer_view(request, offer):

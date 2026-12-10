@@ -4,25 +4,10 @@
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
-   Fil d'Ariane et en-tête
+   Retour et en-tête
    -------------------------------------------------------------------------- */
 
-.fj-detail-breadcrumb-wrap {
-  padding-block: var(--fj-space-3);
-  border-bottom: 1px solid var(--fj-border);
-  background: var(--fj-surface);
-}
-
-.fj-detail-breadcrumb-wrap .fj-breadcrumb {
-  margin: 0;
-}
-
 @media (max-width: 767px) {
-  /* Le lien « Retour aux offres » suffit sur petit écran. */
-  .fj-detail-breadcrumb-wrap {
-    display: none;
-  }
-
   .fj-apply-card .fj-btn {
     white-space: normal;
     padding-inline: var(--fj-space-3);
@@ -33,6 +18,21 @@
   padding-block: var(--fj-space-4) var(--fj-space-6);
   border-bottom: 1px solid var(--fj-border);
   background: var(--fj-surface);
+}
+
+@media (min-width: 1024px) {
+  .fj-detail-head {
+    padding-block: var(--fj-space-4) var(--fj-space-5);
+  }
+
+  .fj-detail-layout {
+    gap: var(--fj-space-4);
+  }
+
+  .fj-detail-main,
+  .fj-detail-aside {
+    gap: var(--fj-space-4);
+  }
 }
 
 .fj-detail-head__top {

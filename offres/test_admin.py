@@ -1,3 +1,4 @@
+import csv
 import datetime
 from io import StringIO
 
@@ -45,7 +46,7 @@ class ActivityReportAccessTest(TestCase):
 
         self.assertEqual(response.status_code, 302)
 
-    def test_moderator_can_open_report_but_not_manage_users(self):
+    def test_moderator_cannot_open_report_or_manage_users(self):
         user = get_user_model().objects.create_user(
             username='moderatrice', password='test-password'
         )
@@ -60,7 +61,7 @@ class ActivityReportAccessTest(TestCase):
         report_response = self.client.get(reverse('admin-activity-report'))
         user_response = self.client.get(reverse('admin:auth_user_changelist'))
 
-        self.assertEqual(report_response.status_code, 200)
+        self.assertEqual(report_response.status_code, 403)
         self.assertEqual(user_response.status_code, 403)
 
 
@@ -143,6 +144,33 @@ class ActivityReportContentTest(TestCase):
             'Mois;Offres publiées;Propositions reçues;Signalements reçus',
             content,
         )
+
+    def test_csv_export_escapes_spreadsheet_formulas_in_offer_text(self):
+        self.published.title = '=1+1'
+        self.published.company_name = '@SUM(1+1)'
+        self.published.view_count = 1
+        self.published.save(update_fields=['title', 'company_name', 'view_count'])
+        for title in ('+1+1 alpha', '-1+1 beta'):
+            make_offer(
+                title,
+                status=Offer.STATUS_PUBLISHED,
+                is_source_confirmed=True,
+                view_count=1,
+            )
+
+        response = self.client.get(reverse('admin-activity-report-csv'))
+
+        rows = list(
+            csv.reader(
+                StringIO(response.content.decode('utf-8-sig')),
+                delimiter=';',
+            )
+        )
+        exported_titles = [row[0] for row in rows if row]
+        exported_companies = [row[1] for row in rows if len(row) > 1]
+        for value in ("'=1+1", "'+1+1 alpha", "'-1+1 beta"):
+            self.assertIn(value, exported_titles)
+        self.assertIn("'@SUM(1+1)", exported_companies)
 
     def test_dashboard_shows_open_report_alert_and_activity_link(self):
         response = self.client.get(reverse('admin:index'))

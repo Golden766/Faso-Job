@@ -17,6 +17,7 @@ from .models import (
     BlacklistedContact,
     Category,
     CollectedAnnouncement,
+    EvidenceAccessLog,
     NotificationRecipient,
     Offer,
     OfferReport,
@@ -114,14 +115,14 @@ BLACKLIST_STATUS_TONES = {
 }
 
 
-@admin.action(description='Marquer comme en attente de validation')
+@admin.action(permissions=['change'], description='Marquer comme en attente de validation')
 def mark_pending_review(modeladmin, request, queryset):
     for offer in queryset:
         offer.status = Offer.STATUS_PENDING
         offer.save()
 
 
-@admin.action(description='Valider et publier les offres sélectionnées')
+@admin.action(permissions=['change'], description='Valider et publier les offres sélectionnées')
 def publish_selected(modeladmin, request, queryset):
     offers = list(queryset)
     invalid_offers = []
@@ -146,25 +147,25 @@ def publish_selected(modeladmin, request, queryset):
             offer.save()
 
 
-@admin.action(description='Rejeter les offres sélectionnées')
+@admin.action(permissions=['change'], description='Rejeter les offres sélectionnées')
 def reject_selected(modeladmin, request, queryset):
     for offer in queryset:
         offer.status = Offer.STATUS_REJECTED
         offer.save()
 
 
-@admin.action(description='Confirmer la disponibilité des offres sélectionnées')
+@admin.action(permissions=['change'], description='Confirmer la disponibilité des offres sélectionnées')
 def confirm_availability(modeladmin, request, queryset):
     now = timezone.now()
     queryset.update(is_available=True, availability_confirmed_at=now)
 
 
-@admin.action(description='Marquer les offres sélectionnées comme indisponibles')
+@admin.action(permissions=['change'], description='Marquer les offres sélectionnées comme indisponibles')
 def mark_unavailable(modeladmin, request, queryset):
     queryset.update(is_available=False, availability_confirmed_at=timezone.now())
 
 
-@admin.action(description='Ajouter les contacts signalés à la liste noire')
+@admin.action(permissions=['add'], description='Ajouter les contacts signalés à la liste noire')
 def add_to_blacklist(modeladmin, request, queryset):
     """Inscrit les contacts signalés au registre privé.
 
@@ -218,17 +219,17 @@ def add_to_blacklist(modeladmin, request, queryset):
         )
 
 
-@admin.action(description='Bloquer définitivement les contacts sélectionnés')
+@admin.action(permissions=['change'], description='Bloquer définitivement les contacts sélectionnés')
 def mark_blacklist_blocked(modeladmin, request, queryset):
     queryset.update(status=BlacklistedContact.STATUS_BLOCKED)
 
 
-@admin.action(description='Placer les contacts sélectionnés sous surveillance')
+@admin.action(permissions=['change'], description='Placer les contacts sélectionnés sous surveillance')
 def mark_blacklist_watch(modeladmin, request, queryset):
     queryset.update(status=BlacklistedContact.STATUS_WATCH)
 
 
-@admin.action(description='Recontrôler toutes les offres et propositions')
+@admin.action(permissions=['change'], description='Recontrôler toutes les offres et propositions')
 def rescreen_everything(modeladmin, request, queryset):
     """Relance le croisement sur l'ensemble du catalogue.
 
@@ -246,7 +247,7 @@ def rescreen_everything(modeladmin, request, queryset):
     )
 
 
-@admin.action(description='Relancer le contrôle de quarantaine sur les offres sélectionnées')
+@admin.action(permissions=['change'], description='Relancer le contrôle de quarantaine sur les offres sélectionnées')
 def rescreen_offers(modeladmin, request, queryset):
     """Recalcule la quarantaine des offres selectionnees."""
     quarantined = moderation.screen_offers(queryset)
@@ -257,7 +258,7 @@ def rescreen_offers(modeladmin, request, queryset):
     )
 
 
-@admin.action(description='Enregistrer le contrôle de quarantaine et autoriser la publication')
+@admin.action(permissions=['change'], description='Enregistrer le contrôle de quarantaine et autoriser la publication')
 def mark_quarantine_reviewed(modeladmin, request, queryset):
     """Enregistre un controle humain : la publication redevient possible."""
     now = timezone.now()
@@ -279,7 +280,7 @@ def mark_quarantine_reviewed(modeladmin, request, queryset):
     )
 
 
-@admin.action(description='Lever la quarantaine sur les offres sélectionnées')
+@admin.action(permissions=['change'], description='Lever la quarantaine sur les offres sélectionnées')
 def clear_quarantine(modeladmin, request, queryset):
     """Retire le motif de quarantaine apres verification manuelle."""
     count = 0
@@ -304,7 +305,7 @@ def clear_quarantine(modeladmin, request, queryset):
     )
 
 
-@admin.action(description='Accepter la soumission et créer une offre en attente de vérification')
+@admin.action(permissions=['change'], description='Accepter la soumission et créer une offre en attente de vérification')
 def accept_submission(modeladmin, request, queryset):
     for submission in queryset:
         with transaction.atomic():
@@ -314,7 +315,7 @@ def accept_submission(modeladmin, request, queryset):
             submission.create_offer_from_submission()
 
 
-@admin.action(description='Rejeter la ou les soumissions sélectionnées')
+@admin.action(permissions=['change'], description='Rejeter la ou les soumissions sélectionnées')
 def reject_submission(modeladmin, request, queryset):
     for submission in queryset:
         submission.status = OfferSubmission.STATUS_REJECTED
@@ -323,19 +324,19 @@ def reject_submission(modeladmin, request, queryset):
         submission.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
 
 
-@admin.action(description='Marquer le signalement comme en cours de vérification')
+@admin.action(permissions=['change'], description='Marquer le signalement comme en cours de vérification')
 def mark_report_in_review(modeladmin, request, queryset):
     for report in queryset:
         report.mark_reviewed(request.user)
 
 
-@admin.action(description='Résoudre le ou les signalements sélectionnés')
+@admin.action(permissions=['change'], description='Résoudre le ou les signalements sélectionnés')
 def resolve_report(modeladmin, request, queryset):
     for report in queryset:
         report.mark_resolved(request.user)
 
 
-@admin.action(description='Ignorer le ou les signalements sélectionnés')
+@admin.action(permissions=['change'], description='Ignorer le ou les signalements sélectionnés')
 def ignore_report(modeladmin, request, queryset):
     for report in queryset:
         report.status = OfferReport.STATUS_IGNORED
@@ -403,7 +404,7 @@ def prepare_submission_message(modeladmin, request, queryset):
 
 
 
-@admin.action(description='Collecter la source maintenant')
+@admin.action(permissions=['change'], description='Collecter la source maintenant')
 def collect_source_now(modeladmin, request, queryset):
     """Declenche une collecte immediate des sources selectionnees.
 
@@ -908,6 +909,21 @@ class OfferReportAdmin(FasoJobModelAdmin):
         )
 
 
+@admin.register(EvidenceAccessLog)
+class EvidenceAccessLogAdmin(FasoJobModelAdmin):
+    changelist_title = 'Consultations de preuves'
+    list_display = ('report', 'user', 'ip_address', 'accessed_at')
+    list_filter = ('accessed_at',)
+    search_fields = ('report__suspect_title', 'report__suspect_organization', 'user__username')
+    readonly_fields = ('report', 'user', 'ip_address', 'accessed_at')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(BlacklistedContact)
 class BlacklistedContactAdmin(FasoJobModelAdmin):
     changelist_title = 'Liste noire'
@@ -1151,7 +1167,7 @@ class TwoFactorRecoveryCodeAdmin(FasoJobModelAdmin):
         return False
 
 
-@admin.action(description='Confirmer le doublon signalé')
+@admin.action(permissions=['change'], description='Confirmer le doublon signalé')
 def confirm_duplicate(modeladmin, request, queryset):
     """Confirme qu'une annonce collectee fait doublon.
 
@@ -1176,7 +1192,7 @@ def confirm_duplicate(modeladmin, request, queryset):
     )
 
 
-@admin.action(description='Écarter le doublon signalé')
+@admin.action(permissions=['change'], description='Écarter le doublon signalé')
 def dismiss_duplicate(modeladmin, request, queryset):
     """Ecarte un rapprochement : l annonce reste a verifier."""
     count = 0
@@ -1196,7 +1212,7 @@ def dismiss_duplicate(modeladmin, request, queryset):
     )
 
 
-@admin.action(description='Rejeter les annonces collectées sélectionnées')
+@admin.action(permissions=['change'], description='Rejeter les annonces collectées sélectionnées')
 def reject_collected(modeladmin, request, queryset):
     """Rejette les annonces collectees signalees par l equipe."""
     count = 0
@@ -1264,7 +1280,7 @@ class SourceProposalAdmin(FasoJobModelAdmin):
     save_on_top = True
     actions = ['accepter_propositions', 'refuser_propositions']
 
-    @admin.action(description='Accepter les sources proposées sélectionnées')
+    @admin.action(permissions=['change'], description='Accepter les sources proposées sélectionnées')
     def accepter_propositions(modeladmin, request, queryset):
         """Autorise les sources retenues par l equipe.
 
@@ -1284,7 +1300,7 @@ class SourceProposalAdmin(FasoJobModelAdmin):
             level=messages.SUCCESS if acceptees else messages.INFO,
         )
 
-    @admin.action(description='Refuser les sources proposées sélectionnées')
+    @admin.action(permissions=['change'], description='Refuser les sources proposées sélectionnées')
     def refuser_propositions(modeladmin, request, queryset):
         """Refuse les sources proposees.
 

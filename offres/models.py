@@ -1022,6 +1022,29 @@ class OfferReport(models.Model):
         )
 
 
+class EvidenceAccessLog(models.Model):
+    """Journal des consultations de preuves personnelles."""
+
+    report = models.ForeignKey(
+        OfferReport,
+        on_delete=models.CASCADE,
+        related_name='evidence_access_logs',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    accessed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-accessed_at']
+        verbose_name = 'consultation de preuve'
+        verbose_name_plural = 'consultations de preuves'
+
+
 class BlacklistedContact(models.Model):
     """Registre privé des contacts et entités signalés comme frauduleux.
 
@@ -1132,7 +1155,14 @@ class BlacklistedContact(models.Model):
     @property
     def normalized_number(self):
         """Numéro réduit aux seuls chiffres, pour les rapprochements ultérieurs."""
-        return ''.join(character for character in self.phone_number if character.isdigit())
+        digits = ''.join(
+            character for character in self.phone_number if character.isdigit()
+        )
+        if digits.startswith('00'):
+            digits = digits[2:]
+        if len(digits) == 8:
+            digits = '226' + digits
+        return digits
 
     def save(self, *args, **kwargs):
         """Enregistre le contact et recontrole les annonces liees.

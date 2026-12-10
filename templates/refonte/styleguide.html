@@ -389,16 +389,13 @@
     <section class="sg-section" id="navigation">
         <div class="sg-section__header">
             <p class="fj-eyebrow">08 — Navigation</p>
-            <h2 class="fj-h2">Fil d’Ariane, onglets, pagination</h2>
+            <h2 class="fj-h2">Lien de retour, onglets, pagination</h2>
         </div>
         <div class="sg-stack">
-            <nav class="fj-breadcrumb" aria-label="Fil d’Ariane d’exemple">
-                <a href="#">Accueil</a>
-                <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-                <a href="#">Offres</a>
-                <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-                <span aria-current="page">Assistante comptable</span>
-            </nav>
+            <a class="fj-backlink" href="#">
+                {% include "refonte/partials/icon.html" with name="arrow-left" extra_class="fj-icon--sm" %}
+                Retour aux offres
+            </a>
 
             <nav class="fj-tabs" aria-label="Types d’offre">
                 <a class="fj-tab is-active" href="#">Toutes <span class="fj-tab__count">(12)</span></a>

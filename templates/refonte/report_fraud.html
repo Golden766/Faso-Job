@@ -6,7 +6,7 @@
 {% block body_class %}has-report-page{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/refonte/report.css' %}?v=20261207-13">
+<link rel="stylesheet" href="{% static 'css/refonte/report.css' %}?v=20261207-14">
 {% endblock %}
 
 {% block extra_js %}
@@ -14,19 +14,12 @@
 {% endblock %}
 
 {% block content %}
-<div class="fj-report-breadcrumb">
+<div class="fj-backlink-row">
     <div class="fj-container">
-        <nav class="fj-breadcrumb" aria-label="Fil d’Ariane">
-            <a href="{% url 'home' %}">Accueil</a>
-            <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-            {% if offer %}
-                <a href="{% url 'offer_detail' offer.slug %}">Offres</a>
-                <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-                <span aria-current="page">Signaler cette offre</span>
-            {% else %}
-                <span aria-current="page">Signaler une arnaque</span>
-            {% endif %}
-        </nav>
+        <a class="fj-backlink" href="{% if offer %}{% url 'offer_detail' offer.slug %}{% else %}{% url 'home' %}{% endif %}">
+            {% include "refonte/partials/icon.html" with name="arrow-left" extra_class="fj-icon--sm" %}
+            Retour aux offres
+        </a>
     </div>
 </div>
 
@@ -128,6 +121,10 @@
             <form class="fj-form fj-report-form" method="post" enctype="multipart/form-data" novalidate
                   action="{% if offer %}{% url 'report_offer' offer.slug %}{% else %}{% url 'report_fraud' %}{% endif %}">
                 {% csrf_token %}
+                <div class="fj-honeypot" aria-hidden="true">
+                    <label for="website">Ne pas remplir</label>
+                    <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+                </div>
 
                 {% if form.non_field_errors %}
                     <div class="fj-alert fj-alert--danger" role="alert">

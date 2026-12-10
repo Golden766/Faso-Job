@@ -88,11 +88,9 @@ def project_root():
 
 
 def backup_directory(configuration=None):
-    """Repertoire de destination des sauvegardes.
-
-    Le nom du repertoire est controle : il ne peut pas contenir de
-    separation de chemin ni remonter hors du projet.
-    """
+    """Repertoire fixe des sauvegardes, hors des repertoires statiques."""
+    if getattr(settings, 'BACKUP_ROOT_VALUE', ''):
+        return Path(settings.BACKUP_ROOT).resolve()
     configuration = configuration or get_configuration()
     name = (configuration.destination or 'backups').strip()
     if not name:
@@ -259,7 +257,11 @@ def list_backup_files(configuration=None):
     files = [
         path
         for path in directory.glob('*')
-        if path.is_file() and path.name != '.gitkeep'
+        if (
+            path.is_file()
+            and path.name != '.gitkeep'
+            and path.name.endswith(BACKUP_EXTENSIONS)
+        )
     ]
     return sorted(files, key=lambda path: path.name, reverse=True)
 
@@ -274,7 +276,11 @@ def prune_old_backups(configuration=None):
     if retention <= 0:
         return []
 
-    files = list_backup_files(configuration)
+    prefix = safe_prefix(configuration)
+    files = [
+        path for path in list_backup_files(configuration)
+        if path.name.startswith(prefix + '-')
+    ]
     removed = []
     for path in files[retention:]:
         try:
@@ -522,6 +528,11 @@ def store_uploaded_backup(uploaded, configuration=None):
     if not (payload.get('tables') or {}):
         target.unlink(missing_ok=True)
         raise BackupError('Ce fichier ne contient aucune table.')
+    try:
+        restore_from_payload(payload, dry_run=True, source=target.name)
+    except BackupError as error:
+        target.unlink(missing_ok=True)
+        raise BackupError('Cette sauvegarde ne peut pas etre restauree : %s' % error)
 
     return target
 
@@ -689,6 +700,37 @@ def restore_from_payload(payload, dry_run=True, source=''):
     if not tables:
         raise BackupError('Ce fichier ne contient aucune table.')
 
+    with connection.cursor() as cursor:
+        existing_tables = set(connection.introspection.table_names(cursor))
+        missing_tables = sorted(
+            table_name
+            for table_name in existing_tables
+            if table_name not in PRESERVED_TABLES
+            and table_name not in tables
+        )
+        if missing_tables:
+            raise BackupError(
+                'Sauvegarde incomplete : tables absentes : %s.'
+                % ', '.join(missing_tables)
+            )
+
+        incompatible_tables = []
+        for table_name, table_data in tables.items():
+            if table_name not in existing_tables:
+                continue
+            description = connection.introspection.get_table_description(
+                cursor, table_name
+            )
+            actual_columns = {column.name for column in description}
+            saved_columns = set(table_data.get('columns') or [])
+            if not saved_columns or saved_columns != actual_columns:
+                incompatible_tables.append(table_name)
+        if incompatible_tables:
+            raise BackupError(
+                'Sauvegarde incompatible avec le schema actuel : %s.'
+                % ', '.join(sorted(incompatible_tables))
+            )
+
     report = {
         'file': source,
         'dry_run': dry_run,
@@ -799,7 +841,7 @@ def restore_media_from_backup(path):
     if not path.name.endswith('.zip'):
         return 0
 
-    media_root = Path(settings.MEDIA_ROOT)
+    media_root = Path(settings.MEDIA_ROOT).resolve()
     media_root.mkdir(parents=True, exist_ok=True)
 
     count = 0
@@ -808,9 +850,11 @@ def restore_media_from_backup(path):
             if not name.startswith(MEDIA_PREFIX) or name.endswith('/'):
                 continue
             relative = name[len(MEDIA_PREFIX):]
-            if not relative or '..' in Path(relative).parts:
+            if not relative:
                 continue
-            target = media_root / relative
+            target = (media_root / relative).resolve()
+            if not target.is_relative_to(media_root):
+                continue
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(name) as source, open(target, 'wb') as destination:
                 shutil.copyfileobj(source, destination)
@@ -863,6 +907,7 @@ def install_backup(path, configuration=None, actor=None):
     # La sauvegarde est lue avant tout : son contenu ne peut plus changer
     # entre l'apercu et l'ecriture, meme si le fichier est supprime entre-temps.
     payload = read_backup(path)
+    restore_from_payload(payload, dry_run=True, source=path.name)
 
     # 1. Sauvegarde de securite de l'etat actuel du site.
     safety = perform_backup(
@@ -870,6 +915,10 @@ def install_backup(path, configuration=None, actor=None):
         configuration=configuration,
         actor=actor,
     )
+    if safety.status != BackupRun.STATUS_SUCCESS:
+        raise BackupError(
+            'Restauration arretee : la sauvegarde de securite a echoue.'
+        )
 
     # 2. Restauration.
     report = restore_from_payload(payload, dry_run=False, source=path.name)

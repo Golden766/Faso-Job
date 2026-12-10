@@ -7,8 +7,11 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
+DJANGO_ENV = os.getenv('DJANGO_ENV', 'development').strip().lower()
 
-SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret-key-change-me')
+SECRET_KEY_VALUE = os.getenv('SECRET_KEY', '').strip()
+SECRET_KEY = SECRET_KEY_VALUE or 'dev-only-change-me'
+TWO_FACTOR_KEY = os.getenv('TWO_FACTOR_KEY', '').strip()
 DEBUG = os.getenv('DEBUG', 'True').lower() in {'1', 'true', 'yes', 'on'}
 ALLOWED_HOSTS = [host.strip() for host in os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if host.strip()]
 
@@ -31,10 +34,15 @@ SESSION_COOKIE_SECURE = os.getenv(
     'SESSION_COOKIE_SECURE',
     'False',
 ).lower() in {'1', 'true', 'yes', 'on'}
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+SESSION_COOKIE_AGE = int(os.getenv('SESSION_COOKIE_AGE', '1209600') or 1209600)
 CSRF_COOKIE_SECURE = os.getenv(
     'CSRF_COOKIE_SECURE',
     'False',
 ).lower() in {'1', 'true', 'yes', 'on'}
+if os.getenv('USE_PROXY_SSL_HEADER', 'False').lower() in {'1', 'true', 'yes', 'on'}:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -83,6 +91,22 @@ DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
 # jamais créer ni supprimer de base sur l'instance PostgreSQL distante.
 RUNNING_TESTS = 'test' in sys.argv
 
+if not RUNNING_TESTS and os.getenv('DJANGO_ENV', '').strip().lower() == 'production':
+    if not SECRET_KEY_VALUE:
+        raise RuntimeError('SECRET_KEY est obligatoire en production.')
+    if not TWO_FACTOR_KEY:
+        raise RuntimeError('TWO_FACTOR_KEY est obligatoire en production.')
+    if DEBUG:
+        raise RuntimeError('DEBUG doit etre desactive en production.')
+    if not ALLOWED_HOSTS or '*' in ALLOWED_HOSTS:
+        raise RuntimeError('ALLOWED_HOSTS doit etre explicitement configure en production.')
+    if not SECURE_SSL_REDIRECT or not SESSION_COOKIE_SECURE or not CSRF_COOKIE_SECURE:
+        raise RuntimeError(
+            'HTTPS, SESSION_COOKIE_SECURE et CSRF_COOKIE_SECURE doivent etre actives en production.'
+        )
+    if SECURE_HSTS_SECONDS < 1:
+        raise RuntimeError('SECURE_HSTS_SECONDS doit etre configure en production.')
+
 if RUNNING_TESTS:
     DATABASES = {
         'default': {
@@ -123,6 +147,24 @@ else:
         }
     }
 
+if not RUNNING_TESTS and DJANGO_ENV == 'production':
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+            'LOCATION': 'django_cache',
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'fasojob-local-cache',
+        }
+    }
+
+if not RUNNING_TESTS and DJANGO_ENV == 'production' and not USE_POSTGRES:
+    raise RuntimeError('USE_POSTGRES doit etre active en production.')
+
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.getenv('CSRF_TRUSTED_ORIGINS', 'http://localhost:8000,http://127.0.0.1:8000').split(',')
@@ -144,9 +186,15 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+BACKUP_ROOT_VALUE = os.getenv('BACKUP_ROOT', '').strip()
+BACKUP_ROOT = Path(BACKUP_ROOT_VALUE or str(BASE_DIR / 'backups')).resolve()
+EVIDENCE_RETENTION_DAYS = int(
+    os.getenv('EVIDENCE_RETENTION_DAYS', '365') or 365
+)
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -162,6 +210,7 @@ EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587') or 587)
 EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in {'1', 'true', 'yes', 'on'}
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', '10') or 10)
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', '') or EMAIL_HOST_USER
 
 # Adresse utilisee comme expediteur des notifications internes.
@@ -206,3 +255,35 @@ BRAVE_SEARCH_API_KEY = (
     '' if RUNNING_TESTS else os.getenv('BRAVE_SEARCH_API_KEY', '').strip()
 )
 SEARXNG_URL = '' if RUNNING_TESTS else os.getenv('SEARXNG_URL', '').strip()
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'standard': {
+            'format': '[%(asctime)s] %(levelname)s %(name)s %(message)s',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'standard',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': os.getenv('LOG_LEVEL', 'WARNING'),
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': os.getenv('DJANGO_LOG_LEVEL', 'INFO'),
+            'propagate': False,
+        },
+        'offres': {
+            'handlers': ['console'],
+            'level': os.getenv('APP_LOG_LEVEL', 'INFO'),
+            'propagate': False,
+        },
+    },
+}

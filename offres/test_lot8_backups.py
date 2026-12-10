@@ -376,6 +376,19 @@ class BackupAdminTest(BackupTestCase):
 
         self.assertEqual(response.status_code, 302)
 
+    def test_backup_page_requires_superuser(self):
+        self.client.logout()
+        editor = get_user_model().objects.create_user(
+            username='editeur',
+            password='test-password',
+            is_staff=True,
+        )
+        self.client.force_login(editor)
+
+        response = self.client.get(reverse('admin-backups'))
+
+        self.assertEqual(response.status_code, 403)
+
     def test_page_shows_the_activation_command(self):
         response = self.client.get(reverse('admin-backups'))
 

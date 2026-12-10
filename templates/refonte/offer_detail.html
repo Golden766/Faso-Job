@@ -7,31 +7,14 @@
 {% block body_class %}has-detail-apply{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/refonte/detail.css' %}?v=20261207-13">
+<link rel="stylesheet" href="{% static 'css/refonte/detail.css' %}?v=20261207-14">
 {% endblock %}
 
 {% block content %}
-<div class="fj-detail-breadcrumb-wrap">
-    <div class="fj-container">
-        <nav class="fj-breadcrumb" aria-label="Fil d’Ariane">
-            <a href="{% url 'home' %}">Offres</a>
-            {% if offer.category %}
-                <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-                <span>{{ offer.category.name }}</span>
-            {% elif offer.employment_type %}
-                <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-                <a href="{% url 'home' %}?type={{ offer.employment_type|urlencode }}">{{ offer.employment_type }}</a>
-            {% endif %}
-            <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-            <span aria-current="page">{{ offer.title }}</span>
-        </nav>
-    </div>
-</div>
-
 <header class="fj-detail-head">
     <div class="fj-container">
         <div class="fj-detail-head__top">
-            <a class="fj-back-link" href="{% url 'home' %}">
+            <a class="fj-backlink" href="{% url 'home' %}">
                 {% include "refonte/partials/icon.html" with name="arrow-left" extra_class="fj-icon--sm" %}
                 Retour aux offres
             </a>

@@ -82,7 +82,10 @@ def compare(offer, extracted, source_url=''):
     score = 0.0
 
     if source_url:
-        known_links = {offer.application_url or ''}
+        known_links = {
+            offer.application_url or '',
+            getattr(offer, 'source_url', '') or '',
+        }
         if offer.source_id and offer.source:
             known_links.add(offer.source.url or '')
         if source_url in known_links:

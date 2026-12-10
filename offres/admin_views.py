@@ -444,6 +444,8 @@ def expired_offers_view(request):
 
 @admin.site.admin_view
 def activity_report_view(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
     context = admin.site.each_context(request)
     context.update(_build_activity_data())
     context.update(
@@ -458,6 +460,8 @@ def activity_report_view(request):
 
 @admin.site.admin_view
 def activity_report_export(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
     data = _build_activity_data()
     response = HttpResponse(content_type='text/csv; charset=utf-8')
     filename = f'fasojob-rapport-activite-{timezone.localdate():%Y%m%d}.csv'
@@ -516,8 +520,8 @@ def activity_report_export(request):
     )
     for row in data['top_viewed_offers']:
         writer.writerow([
-            row['title'],
-            row['company_name'],
+            _safe_spreadsheet_text(row['title']),
+            _safe_spreadsheet_text(row['company_name']),
             row['view_count'],
             row['click_count'],
         ])
@@ -546,6 +550,12 @@ def activity_report_export(request):
     return response
 
 
+def _safe_spreadsheet_text(value):
+    if isinstance(value, str) and value.startswith(('=', '+', '-', '@')):
+        return "'" + value
+    return value
+
+
 @admin.site.admin_view
 def backup_settings_view(request):
     """Configuration et historique des sauvegardes.
@@ -559,6 +569,8 @@ def backup_settings_view(request):
     automatique demande une tache planifiee sur le serveur ; la commande
     a copier-coller est affichee plus bas.
     """
+    if not request.user.is_superuser:
+        raise PermissionDenied
     from . import backups
 
     context = admin.site.each_context(request)
@@ -666,6 +678,8 @@ def backup_restore_view(request, file_name):
     confirmation doit etre recopie. Une sauvegarde de securite est
     produite avant toute ecriture.
     """
+    if not request.user.is_superuser:
+        raise PermissionDenied
     from . import backups
 
     context = admin.site.each_context(request)

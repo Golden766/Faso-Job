@@ -1,8 +1,11 @@
 from decimal import Decimal, InvalidOperation
+import logging
 from pathlib import Path
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
+from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 from django.http import FileResponse, Http404
@@ -12,7 +15,9 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from .forms import OfferReportForm, OfferSubmissionForm
-from .models import Offer, OfferReport
+from .models import EvidenceAccessLog, Offer, OfferReport
+
+logger = logging.getLogger(__name__)
 
 
 def _parse_salary_filter(value):
@@ -68,6 +73,19 @@ def _catalogue_url(params, **overrides):
             updated[key] = value
     query = updated.urlencode()
     return f"{reverse('home')}?{query}" if query else reverse('home')
+
+
+def _public_form_allowed(request, action):
+    """Limite les envois publics par adresse IP et rejette un honeypot rempli."""
+    if (request.POST.get('website') or '').strip():
+        return False
+    ip = request.META.get('REMOTE_ADDR') or 'unknown'
+    key = f'public_form:{action}:{ip}'
+    count = cache.get(key, 0)
+    if count >= 10:
+        return False
+    cache.set(key, count + 1, 60 * 60)
+    return True
 
 
 def _notify(function_name, target, only_if_quarantined=False):
@@ -502,6 +520,16 @@ def offer_detail_view(request, slug):
 
 def offer_submission_view(request):
     if request.method == 'POST':
+        if not _public_form_allowed(request, 'submission'):
+            messages.error(request, "Votre envoi n'a pas pu etre accepte. Veuillez patienter.")
+            form = OfferSubmissionForm(request.POST)
+            form.add_error(None, "Limite d'envois atteinte.")
+            return render(request, 'refonte/submit_offer.html', {
+                'form': form,
+                'title': 'Publier une offre — L\'emploi au Burkina, source à l\'appui',
+                'meta_description': "Proposez une offre à vérifier.",
+                'active_nav': 'submit',
+            }, status=429)
         form = OfferSubmissionForm(request.POST)
         if form.is_valid():
             submission = form.save()
@@ -563,6 +591,17 @@ def report_fraud_view(request, slug=None):
         }
 
     if request.method == 'POST':
+        if not _public_form_allowed(request, 'report'):
+            form = OfferReportForm(request.POST, request.FILES, offer=offer)
+            form.add_error(None, "Limite d'envois atteinte.")
+            return render(request, 'refonte/report_fraud.html', {
+                'form': form,
+                'offer': offer,
+                'received': False,
+                'title': 'Signaler une arnaque',
+                'meta_description': "Signalez une arnaque à vérifier.",
+                'active_nav': 'report',
+            }, status=429)
         form = OfferReportForm(request.POST, request.FILES, offer=offer)
         if form.is_valid():
             report = form.save(commit=False)
@@ -597,9 +636,33 @@ def report_fraud_view(request, slug=None):
 
 @staff_member_required
 def report_evidence_view(request, pk):
+    if not request.user.has_perm('offres.view_offerreport'):
+        raise PermissionDenied
     report = get_object_or_404(OfferReport, pk=pk)
     if not report.evidence:
         raise Http404('Aucune preuve jointe à ce signalement.')
+    with report.evidence.open('rb') as evidence:
+        header = evidence.read(16)
+    extension = Path(report.evidence.name).suffix.lower()
+    accepted = (
+        (extension == '.pdf' and header.startswith(b'%PDF-'))
+        or (extension in {'.png'} and header.startswith(b'\x89PNG\r\n\x1a\n'))
+        or (extension in {'.jpg', '.jpeg'} and header.startswith(b'\xff\xd8\xff'))
+        or (extension == '.webp' and header.startswith(b'RIFF'))
+    )
+    if not accepted:
+        raise Http404('Format de preuve non valide.')
+    logger.info(
+        'Evidence downloaded: report=%s user=%s ip=%s',
+        report.pk,
+        request.user.get_username(),
+        request.META.get('REMOTE_ADDR', ''),
+    )
+    EvidenceAccessLog.objects.create(
+        report=report,
+        user=request.user,
+        ip_address=request.META.get('REMOTE_ADDR') or None,
+    )
     filename = Path(report.evidence.name).name
     return FileResponse(
         report.evidence.open('rb'),

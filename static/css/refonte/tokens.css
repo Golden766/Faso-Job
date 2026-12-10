@@ -113,7 +113,7 @@
   --fj-shimmer-mid: rgba(255, 255, 255, 0.55);
 
   /* Mise en page */
-  --fj-container: 80rem;
+  --fj-container: 72rem;
   --fj-gutter: 1rem;
   --fj-header-height: 4.5rem;
   --fj-focus-ring: 0 0 0 3px var(--fj-action);
@@ -240,5 +240,6 @@
 @media (min-width: 1024px) {
   :root {
     --fj-gutter: 2.5rem;
+    --fj-header-height: 4rem;
   }
 }

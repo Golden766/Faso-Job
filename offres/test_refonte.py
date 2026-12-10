@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from bs4 import BeautifulSoup
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 import re
 
@@ -134,8 +135,17 @@ class CatalogueViewTest(TestCase):
         self.assertContains(response, 'Rechercher et filtrer')
         self.assertContains(response, 'Ne payez jamais pour postuler')
         self.assertContains(response, 'Résultats')
-        self.assertContains(response, 'Fil d’Ariane')
+        self.assertNotContains(response, 'fj-breadcrumb')
+        self.assertNotContains(response, 'Fil d’Ariane')
         self.assertNotContains(response, 'href="#"')
+
+    def test_catalogue_pagination_escapes_query_parameter_separators(self):
+        for index in range(11):
+            make_published_offer(f'Offre emploi {index}')
+
+        response = self.client.get(reverse('home'), {'q': 'emploi'})
+
+        self.assertContains(response, '?q=emploi&amp;page=2')
 
     def test_catalogue_explains_when_there_are_no_published_offers(self):
         response = self.client.get(reverse('home'))
@@ -305,7 +315,9 @@ class OfferDetailViewTest(TestCase):
         self.assertContains(response, 'À propos du poste')
         self.assertContains(response, 'Traçabilité et contrôle')
         self.assertContains(response, 'Comment postuler ?')
-        self.assertContains(response, 'Fil d’Ariane')
+        self.assertContains(response, 'Retour aux offres')
+        self.assertNotContains(response, 'fj-breadcrumb')
+        self.assertNotContains(response, 'Fil d’Ariane')
         self.assertContains(response, 'has-detail-apply')
         self.assertNotContains(response, 'href="#"')
 
@@ -455,6 +467,15 @@ class SubmitOfferViewTest(TestCase):
         payload.update(overrides)
         return payload
 
+    def test_submit_honeypot_is_rejected(self):
+        response = self.client.post(
+            reverse('submit_offer'),
+            self.valid_payload(website='spam.example'),
+        )
+
+        self.assertEqual(response.status_code, 429)
+        self.assertFalse(OfferSubmission.objects.exists())
+
     def test_submit_page_uses_new_shell_and_numbered_sections(self):
         response = self.client.get(reverse('submit_offer'))
 
@@ -595,6 +616,15 @@ class ReportFraudViewTest(TestCase):
         }
         payload.update(overrides)
         return payload
+
+    def test_report_honeypot_is_rejected(self):
+        response = self.client.post(
+            reverse('report_fraud'),
+            self.valid_payload(website='spam.example'),
+        )
+
+        self.assertEqual(response.status_code, 429)
+        self.assertFalse(OfferReport.objects.exists())
 
     def test_global_report_page_is_available_and_explains_the_process(self):
         response = self.client.get(reverse('report_fraud'))
@@ -775,6 +805,9 @@ class ReportFraudViewTest(TestCase):
             password='mot-de-passe-test',
             is_staff=True,
         )
+        staff.user_permissions.add(
+            Permission.objects.get(codename='view_offerreport')
+        )
         self.client.force_login(staff)
         staff_response = self.client.get(url)
         self.assertEqual(staff_response.status_code, 200)
@@ -786,6 +819,9 @@ class ReportFraudViewTest(TestCase):
             username='moderateur-sans-preuve',
             password='mot-de-passe-test',
             is_staff=True,
+        )
+        staff.user_permissions.add(
+            Permission.objects.get(codename='view_offerreport')
         )
         report = OfferReport.objects.create(
             reason=OfferReport.REASON_OTHER,
@@ -945,9 +981,17 @@ class RefonteColorTokensTest(TestCase):
 
         for css_name in ('tokens.css', 'base.css', 'components.css', 'pages.css'):
             self.assertIn(
-                "css/refonte/" + css_name + "' %}?v=20261207-13",
+                "css/refonte/" + css_name + "' %}?v=20261207-14",
                 base,
             )
+
+    def test_backlink_component_and_desktop_tokens_are_defined(self):
+        components = (self.css_dir / 'components.css').read_text(encoding='utf-8')
+        tokens = (self.css_dir / 'tokens.css').read_text(encoding='utf-8')
+        self.assertIn('.fj-backlink {', components)
+        self.assertIn('.fj-backlink-row {', components)
+        self.assertIn('--fj-container: 72rem;', tokens)
+        self.assertIn('--fj-header-height: 4rem;', tokens)
 
     def test_theme_controls_and_initial_script_are_present(self):
         base = (self.project_root / 'templates' / 'refonte' / 'base.html').read_text(

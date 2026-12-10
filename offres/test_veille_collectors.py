@@ -120,6 +120,18 @@ class VeilleTestCase(TestCase):
 class HttpTestCase(VeilleTestCase):
     """La lecture des pages."""
 
+    def test_https_adapter_pins_ip_and_validates_original_hostname(self):
+        adapter = http._PinnedHTTPSAdapter(
+            '93.184.216.34',
+            'exemple.test',
+            443,
+        )
+        self.addCleanup(adapter.close)
+
+        self.assertEqual(adapter.pool.host, '93.184.216.34')
+        self.assertEqual(adapter.pool.assert_hostname, 'exemple.test')
+        self.assertEqual(adapter.pool.conn_kw['server_hostname'], 'exemple.test')
+
     def test_private_ip_addresses_are_blocked(self):
         for url in (
             'http://127.0.0.1/admin',
@@ -178,6 +190,77 @@ class HttpTestCase(VeilleTestCase):
         self.assertTrue(result.blocked)
         self.assertIn('redirection', result.error.lower())
 
+    def test_redirect_location_is_read_from_response_headers(self):
+        redirect = fake_response('', 302)
+        redirect.headers = {'Location': '/offre/2'}
+
+        def get(url, **kwargs):
+            if url.endswith('/robots.txt'):
+                return fake_response('', 404)
+            if url.endswith('/offre/2') or url.endswith('/offre/2'):
+                return fake_response(PAGE_ANNONCE)
+            return redirect
+
+        with mock.patch.object(http.requests, 'get', side_effect=get):
+            result = http.fetch('https://exemple.test/offre/1')
+
+        self.assertTrue(result.is_ok, result.error)
+
+    def test_redirect_without_location_is_blocked(self):
+        redirect = fake_response('', 302)
+        redirect.headers = {}
+
+        def get(url, **kwargs):
+            if url.endswith('/robots.txt'):
+                return fake_response('', 404)
+            return redirect
+
+        with mock.patch.object(http.requests, 'get', side_effect=get):
+            result = http.fetch('https://exemple.test/offre/1')
+
+        self.assertFalse(result.is_ok)
+        self.assertIn('destination absente', result.error)
+
+    def test_redirect_target_is_checked_against_robots_before_fetch(self):
+        redirect = fake_response('', 302)
+        redirect.headers = {'Location': 'https://autre.test/prive/offre'}
+        calls = []
+
+        def get(url, **kwargs):
+            calls.append(url)
+            if url.endswith('/robots.txt'):
+                if 'autre.test' in url:
+                    return fake_response('User-agent: *\nDisallow: /prive/\n')
+                return fake_response('', 404)
+            return redirect
+
+        with mock.patch.object(http.requests, 'get', side_effect=get):
+            result = http.fetch('https://exemple.test/offre/1')
+
+        self.assertFalse(result.is_ok)
+        self.assertTrue(result.blocked)
+        self.assertFalse(
+            any(url == 'https://autre.test/prive/offre' for url in calls)
+        )
+
+    def test_streaming_rejects_an_oversized_body_without_content_length(self):
+        oversized = fake_response('', 200)
+        oversized.iter_content = mock.Mock(
+            return_value=iter([b'x' * (http.MAX_CONTENT_BYTES + 1)])
+        )
+
+        def get(url, **kwargs):
+            if url.endswith('/robots.txt'):
+                return fake_response('', 404)
+            return oversized
+
+        with mock.patch.object(http.requests, 'get', side_effect=get):
+            result = http.fetch('https://exemple.test/offre/1')
+
+        self.assertFalse(result.is_ok)
+        self.assertTrue(result.blocked)
+        self.assertIn('taille', result.error.lower())
+
     def test_large_document_is_blocked_by_content_length(self):
         def get(url, **kwargs):
             if url.endswith('/robots.txt'):
@@ -197,7 +280,7 @@ class HttpTestCase(VeilleTestCase):
         with mock.patch.object(http.requests, 'get', return_value=fake_response(PAGE_ANNONCE)):
             result = http.fetch('https://exemple.test/offre/1')
 
-        self.assertTrue(result.is_ok)
+        self.assertTrue(result.is_ok, result.error)
         self.assertIn('Assistant comptable', result.text)
         self.assertEqual(result.error, '')
 
@@ -250,8 +333,8 @@ class HttpTestCase(VeilleTestCase):
             with mock.patch.object(http.requests, 'get', return_value=fake_response(PAGE_ANNONCE)):
                 http.fetch('https://exemple.test/offre/1')
 
-        sleep.assert_called_once()
-        self.assertGreater(sleep.call_args[0][0], 8)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertTrue(all(call.args[0] > 8 for call in sleep.call_args_list))
 
     def test_the_default_delay_is_ten_seconds(self):
         """Le delai retenu par l equipe est de 10 secondes."""
@@ -327,7 +410,7 @@ class WebListCollectionTestCase(VeilleTestCase):
                 'https://exemple.test/emplois', 'article.offre'
             )
 
-        self.assertEqual(result.count, 2)
+        self.assertEqual(result.count, 2, result.errors)
         self.assertEqual(result.errors, [])
         self.assertEqual(result.items[0].title, 'Assistant comptable')
         self.assertIn('Societe Exemple', result.items[0].text)
@@ -385,7 +468,7 @@ class FeedCollectionTestCase(VeilleTestCase):
         with mock.patch.object(http.requests, 'get', return_value=fake_response(FLUX_RSS)):
             result = collectors.collect_feed('https://exemple.test/flux.xml')
 
-        self.assertEqual(result.count, 2)
+        self.assertEqual(result.count, 2, result.errors)
         self.assertEqual(result.items[0].title, 'Assistant comptable')
         self.assertEqual(result.items[0].url, 'https://exemple.test/offre/1')
         self.assertIn('assistant comptable', result.items[0].text)
@@ -593,7 +676,7 @@ class CollectSourceTestCase(VeilleTestCase):
         with mock.patch.object(http.requests, 'get', return_value=fake_response(FLUX_RSS)):
             result = collectors.collect_source(source)
 
-        self.assertEqual(result.count, 2)
+        self.assertEqual(result.count, 2, result.errors)
 
     def test_a_manual_source_is_not_collected_automatically(self):
         """Facebook et WhatsApp restent saisis a la main."""
@@ -652,7 +735,7 @@ class CollectSourceTestCase(VeilleTestCase):
         ):
             result = collectors.collect_source(source)
 
-        self.assertEqual(result.count, 2)
+        self.assertEqual(result.count, 2, result.errors)
         self.assertEqual(result.errors, [])
 
     def test_the_delay_of_the_source_is_used(self):

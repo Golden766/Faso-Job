@@ -16,11 +16,13 @@ import logging
 from django.contrib import admin, messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from . import twofactor
 from .models import TwoFactorDevice, TwoFactorRecoveryCode
@@ -159,25 +161,49 @@ def two_factor_verify_view(request):
     if request.method == 'POST':
         code = request.POST.get('code', '')
         secret = twofactor.decrypt_secret(device.secret)
-
-        if twofactor.verify_code(secret, code):
-            request.session['two_factor_verified_user_id'] = user.pk
-            device.last_used_at = timezone.now()
-            device.save(update_fields=['last_used_at'])
+        attempt_key = f'two_factor_attempts:{device.pk}:{request.META.get("REMOTE_ADDR", "")}'
+        attempts = cache.get(attempt_key, 0)
+        if attempts >= 5:
+            messages.error(request, "Trop d'essais. Réessayez dans quinze minutes.")
             next_url = request.POST.get('next') or request.GET.get('next')
-            return redirect(next_url or reverse('admin:index'))
-
-        if code:
-            recovery = _consume_recovery_code(device, code)
-            if recovery:
+        else:
+            counter = twofactor.verify_code_counter(secret, code)
+            last_counter = request.session.get('two_factor_last_totp_counter')
+            if counter is not None and counter != last_counter:
+                cache.delete(attempt_key)
                 request.session['two_factor_verified_user_id'] = user.pk
+                request.session['two_factor_last_totp_counter'] = counter
                 device.last_used_at = timezone.now()
                 device.save(update_fields=['last_used_at'])
-                messages.success(request, "Code de secours accepté.")
                 next_url = request.POST.get('next') or request.GET.get('next')
-                return redirect(next_url or reverse('admin:index'))
+                if not url_has_allowed_host_and_scheme(
+                    next_url or '',
+                    allowed_hosts={request.get_host()},
+                    require_https=request.is_secure(),
+                ):
+                    next_url = reverse('admin:index')
+                return redirect(next_url)
 
-        messages.error(request, "Code incorrect ou expiré.")
+            if counter is not None:
+                messages.error(request, "Ce code vient déjà d'être utilisé.")
+            else:
+                cache.set(attempt_key, attempts + 1, 15 * 60)
+                if code:
+                    recovery = _consume_recovery_code(device, code)
+                    if recovery:
+                        request.session['two_factor_verified_user_id'] = user.pk
+                        device.last_used_at = timezone.now()
+                        device.save(update_fields=['last_used_at'])
+                        messages.success(request, "Code de secours accepté.")
+                        next_url = request.POST.get('next') or request.GET.get('next')
+                        if not url_has_allowed_host_and_scheme(
+                            next_url or '',
+                            allowed_hosts={request.get_host()},
+                            require_https=request.is_secure(),
+                        ):
+                            next_url = reverse('admin:index')
+                        return redirect(next_url)
+                messages.error(request, "Code incorrect ou expiré.")
 
     context = {
         'title': 'Verification du compte',

@@ -15,13 +15,12 @@ Le middleware laisse passer :
 
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.core.cache import cache
 
 # Chemins exempts de verification. Le middleware s execute avant la
 # resolution des URL : on compare donc les chemins, pas les noms de vue.
 EXEMPT_PATHS = (
-    '/admin/securite/',
     '/admin/securite/verification/',
-    '/admin/securite/codes-de-secours/',
     '/admin/login/',
     '/admin/logout/',
 )
@@ -34,11 +33,32 @@ class TwoFactorRequiredMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        if request.path == '/admin/login/' and request.method == 'POST':
+            ip = request.META.get('REMOTE_ADDR') or 'unknown'
+            username = request.POST.get('username', '')
+            key = f'admin_login_attempts:{ip}:{username}'
+            attempts = cache.get(key, 0)
+            if attempts >= 10:
+                return redirect(
+                    f'{reverse("admin:login")}'
+                    '?error=trop_essais'
+                )
+
         if self._must_verify(request):
             return redirect(
                 f'{reverse("two_factor_verify")}?next={request.get_full_path()}'
             )
-        return self.get_response(request)
+        response = self.get_response(request)
+        if request.path == '/admin/login/' and request.method == 'POST':
+            ip = request.META.get('REMOTE_ADDR') or 'unknown'
+            username = request.POST.get('username', '')
+            key = f'admin_login_attempts:{ip}:{username}'
+            if getattr(request, 'user', None) and request.user.is_authenticated:
+                cache.delete(key)
+            else:
+                attempts = cache.get(key, 0)
+                cache.set(key, attempts + 1, 15 * 60)
+        return response
 
     def _must_verify(self, request):
         from .models import TwoFactorDevice
@@ -52,8 +72,9 @@ class TwoFactorRequiredMiddleware:
         if not request.path.startswith('/admin/'):
             return False
 
-        # Les ecrans de connexion, de verification et d'activation restent
-        # accessibles : sans cela, impossible de s'authentifier au premier coup.
+        # Seul l'ecran de verification reste exempt. Les reglages restent
+        # accessibles avant activation, mais exigent une verification lorsque
+        # l'appareil est deja actif.
         if request.path in EXEMPT_PATHS:
             return False
 

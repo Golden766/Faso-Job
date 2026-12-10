@@ -39,8 +39,13 @@ _SEVERITY_ORDER = {
 
 
 def normalize_digits(value):
-    """Reduit un numero a ses seuls chiffres pour comparer deux saisies."""
-    return _NON_DIGIT.sub("", value or "")
+    """Normalise un numero burkinabe au format international."""
+    digits = _NON_DIGIT.sub("", value or "")
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if len(digits) == 8:
+        digits = "226" + digits
+    return digits
 
 
 def normalize_email(value):

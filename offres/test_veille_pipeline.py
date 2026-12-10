@@ -456,6 +456,13 @@ class CollectionRunTestCase(TestCase):
         with self.assertRaises(pipeline.PipelineBusy):
             pipeline.collect_and_process(self.source)
 
+    def test_only_one_concurrent_source_lock_can_be_acquired(self):
+        first_instance = Source.objects.get(pk=self.source.pk)
+        second_instance = Source.objects.get(pk=self.source.pk)
+
+        self.assertTrue(pipeline.acquire_source_lock(first_instance))
+        self.assertFalse(pipeline.acquire_source_lock(second_instance))
+
     def test_a_failed_collection_is_retried_once(self):
         import requests
 

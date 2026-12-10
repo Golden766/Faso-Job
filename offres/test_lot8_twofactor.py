@@ -7,6 +7,7 @@ codes de secours et la gestion de la liste des destinataires.
 import time
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 
@@ -117,6 +118,19 @@ class TwoFactorSetupTest(TestCase):
             password='test-password',
         )
         self.client.force_login(self.user)
+
+    def test_admin_login_is_blocked_after_too_many_attempts(self):
+        ip = '127.0.0.1'
+        key = f'admin_login_attempts:{ip}:{self.user.username}'
+        cache.set(key, 10, 15 * 60)
+
+        response = self.client.post(
+            reverse('admin:login'),
+            {'username': self.user.username, 'password': 'wrong-password'},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('error=trop_essais', response.url)
 
     def test_settings_page_is_reachable(self):
         response = self.client.get(reverse('two_factor_settings'))
@@ -272,6 +286,15 @@ class TwoFactorLoginTest(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse('two_factor_verify'), response.url)
 
+    def test_active_device_blocks_settings_and_recovery_codes(self):
+        self.client.get(reverse('admin:index'))
+
+        settings_response = self.client.get(reverse('two_factor_settings'))
+        recovery_response = self.client.get(reverse('two_factor_recovery_codes'))
+
+        self.assertEqual(settings_response.status_code, 302)
+        self.assertEqual(recovery_response.status_code, 302)
+
     def test_verify_page_is_reachable(self):
         response = self.client.get(reverse('two_factor_verify'))
 
@@ -289,6 +312,37 @@ class TwoFactorLoginTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Tableau de bord')
+
+    def test_external_next_is_refused(self):
+        secret = twofactor.decrypt_secret(self.device.secret)
+
+        response = self.client.post(
+            reverse('two_factor_verify'),
+            {
+                'code': twofactor.current_code(secret),
+                'next': 'https://evil.example/',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse('admin:index'))
+
+    def test_reused_totp_code_is_refused_in_the_same_session(self):
+        secret = twofactor.decrypt_secret(self.device.secret)
+        code = twofactor.current_code(secret)
+
+        first = self.client.post(
+            reverse('two_factor_verify'),
+            {'code': code},
+        )
+        second = self.client.post(
+            reverse('two_factor_verify'),
+            {'code': code},
+        )
+
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(second.status_code, 200)
+        self.assertContains(second, 'vient déjà')
 
     def test_wrong_code_keeps_the_admin_locked(self):
         response = self.client.post(

@@ -4,23 +4,19 @@
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
-   Fil d'Ariane et en-tête
+   Retour et en-tête
    -------------------------------------------------------------------------- */
-
-.fj-submit-breadcrumb {
-  padding-block: var(--fj-space-3);
-  border-bottom: 1px solid var(--fj-border);
-  background: var(--fj-surface);
-}
-
-.fj-submit-breadcrumb .fj-breadcrumb {
-  margin: 0;
-}
 
 .fj-submit-head {
   padding-block: var(--fj-space-5) var(--fj-space-6);
   border-bottom: 1px solid var(--fj-border);
   background: var(--fj-surface);
+}
+
+@media (min-width: 1024px) {
+  .fj-submit-head {
+    padding-block: var(--fj-space-4) var(--fj-space-5);
+  }
 }
 
 .fj-submit-head__title {
@@ -497,4 +493,11 @@
     top: calc(var(--fj-header-height) + var(--fj-space-4));
     align-content: start;
   }
+}
+.fj-honeypot {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
 }

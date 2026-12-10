@@ -4,7 +4,7 @@
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
-   Fil d'Ariane et en-tête
+   Retour et en-tête
    -------------------------------------------------------------------------- */
 
 #parcours,
@@ -14,22 +14,18 @@
   scroll-margin-top: calc(var(--fj-header-height) + var(--fj-space-4));
 }
 
-.fj-method-breadcrumb {
-  padding-block: var(--fj-space-3);
-  border-bottom: 1px solid var(--fj-border);
-  background: var(--fj-surface);
-}
-
-.fj-method-breadcrumb .fj-breadcrumb {
-  margin: 0;
-}
-
 .fj-method-hero {
   padding-block: var(--fj-space-5) var(--fj-space-6);
   border-bottom: 1px solid var(--fj-border);
   background:
     radial-gradient(circle at 8% 0%, var(--fj-primary-alpha-18), transparent 45%),
     linear-gradient(180deg, var(--fj-surface) 0%, var(--fj-canvas) 100%);
+}
+
+@media (min-width: 1024px) {
+  .fj-method-hero {
+    padding-block: var(--fj-space-4) var(--fj-space-5);
+  }
 }
 
 .fj-method-hero__title {

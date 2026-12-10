@@ -14,6 +14,7 @@ import shutil
 import uuid
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -160,12 +161,7 @@ class UploadTest(BackupInstallTestCase):
             payload = {
                 'exported_at': '2026-11-16T03:00:00',
                 'generator': 'Faso Job',
-                'tables': {
-                    'offres_offer': {
-                        'columns': ['id', 'title'],
-                        'rows': [],
-                    },
-                },
+                'tables': backups.export_tables(),
             }
         content = json.dumps(payload).encode('utf-8')
         return SimpleUploadedFile(name, content, content_type='application/json')
@@ -365,6 +361,33 @@ class InstallTest(BackupInstallTestCase):
 
         files_after = backups.list_backup_files(self.configuration)
         self.assertEqual(len(files_after), files_before + 1)
+
+    def test_install_stops_when_safety_backup_fails(self):
+        path = self.create_backup_file()
+        Offer.objects.create(
+            title='Offre a conserver',
+            company_name='Entreprise',
+            description='Description',
+            status=Offer.STATUS_PUBLISHED,
+            is_source_confirmed=True,
+        )
+
+        failed_run = type(
+            'FailedRun',
+            (),
+            {'status': BackupRun.STATUS_FAILURE},
+        )()
+        with patch('offres.backups.perform_backup', return_value=failed_run):
+            with self.assertRaises(backups.BackupError):
+                backups.install_backup(
+                    path,
+                    configuration=self.configuration,
+                    actor=self.user,
+                )
+
+        self.assertTrue(
+            Offer.objects.filter(title='Offre a conserver').exists()
+        )
 
     def test_install_keeps_the_user_accounts(self):
         get_user_model().objects.create_user(

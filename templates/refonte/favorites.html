@@ -4,13 +4,16 @@
 {% block meta_description %}L'emploi au Burkina, source à l'appui. Retrouvez les offres enregistrées dans ce navigateur.{% endblock %}
 
 {% block content %}
+<div class="fj-backlink-row">
+    <div class="fj-container">
+        <a class="fj-backlink" href="{% url 'home' %}">
+            {% include "refonte/partials/icon.html" with name="arrow-left" extra_class="fj-icon--sm" %}
+            Retour aux offres
+        </a>
+    </div>
+</div>
 <section class="fj-page-head">
     <div class="fj-container">
-        <nav class="fj-breadcrumb" aria-label="Fil d’Ariane">
-            <a href="{% url 'home' %}">Accueil</a>
-            <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-            <span aria-current="page">Mes favoris</span>
-        </nav>
         <div class="fj-page-head__copy">
             <p class="fj-eyebrow">Votre sélection</p>
             <h1 class="fj-h1">Mes favoris</h1>

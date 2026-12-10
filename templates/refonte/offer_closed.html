@@ -5,18 +5,20 @@
 {% block meta_description %}L'emploi au Burkina, source à l'appui. Cette offre n'est plus disponible : sa date limite est dépassée. Consultez les offres ouvertes.{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/refonte/detail.css' %}?v=20261207-13">
+<link rel="stylesheet" href="{% static 'css/refonte/detail.css' %}?v=20261207-14">
 {% endblock %}
 
 {% block content %}
+<div class="fj-backlink-row">
+    <div class="fj-container">
+        <a class="fj-backlink" href="{% url 'home' %}">
+            {% include "refonte/partials/icon.html" with name="arrow-left" extra_class="fj-icon--sm" %}
+            Retour aux offres
+        </a>
+    </div>
+</div>
 <section class="fj-page-head">
     <div class="fj-container">
-        <nav class="fj-breadcrumb" aria-label="Fil d'Ariane">
-            <a href="{% url 'home' %}">Offres</a>
-            <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-            <span aria-current="page">Offre close</span>
-        </nav>
-
         <div class="fj-page-head__row">
             <div class="fj-page-head__copy">
                 <p class="fj-eyebrow">Offre retirée du catalogue</p>

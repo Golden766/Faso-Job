@@ -32,7 +32,7 @@ PAGES = [
     ("styleguide", "/styleguide/"),
 ]
 
-WIDTHS = [360, 390, 768, 1024, 1280]
+WIDTHS = [360, 390, 768, 1024, 1280, 1440]
 
 MEASURE = """
 (() => {
@@ -50,6 +50,10 @@ MEASURE = """
     vw: vw,
     scrollW: doc.scrollWidth,
     overflow: doc.scrollWidth > vw + 1,
+    firstOfferTop: (() => {
+      const card = document.querySelector('.fj-offer-card');
+      return card ? Math.round(card.getBoundingClientRect().top) : null;
+    })(),
     bad: bad.slice(0, 10)
   };
 })()
@@ -177,7 +181,8 @@ def main():
                 )
             line = []
             for width in WIDTHS:
-                client.set_viewport(width, 900)
+                height = 800 if width == 1280 else 900
+                client.set_viewport(width, height)
                 time.sleep(0.35)
                 result = client.evaluate(MEASURE)
                 if result is None:
@@ -188,6 +193,18 @@ def main():
                     line.append("%d:DEBORDE" % width)
                 else:
                     line.append("%d:ok" % width)
+                if name == "accueil" and width in (1280, 1440):
+                    first_offer_top = result.get("firstOfferTop")
+                    if width == 1280 and first_offer_top is not None:
+                        if first_offer_top >= 440:
+                            problems.append(
+                                (name + "-" + theme_name + "-premiere-offre",
+                                 width,
+                                 ["premiere offre top=%d px" % first_offer_top])
+                            )
+                    line[-1] += " offre=%s" % (
+                        "?" if first_offer_top is None else "%dpx" % first_offer_top
+                    )
             print("  %-14s %-6s %s" % (name, theme_name, "  ".join(line)))
 
     print()

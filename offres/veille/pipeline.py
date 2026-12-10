@@ -23,6 +23,7 @@ import time
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -58,14 +59,15 @@ def acquire_source_lock(source):
         return True
 
     now = timezone.now()
-    if source.collection_locked_at:
-        elapsed = now - source.collection_locked_at
-        if elapsed < LOCK_MAX_AGE:
-            return False
-
-    source.collection_locked_at = now
-    source.save(update_fields=['collection_locked_at'])
-    return True
+    stale_before = now - LOCK_MAX_AGE
+    acquired = Source.objects.filter(pk=source.pk).filter(
+        Q(collection_locked_at__isnull=True)
+        | Q(collection_locked_at__lt=stale_before)
+    ).update(collection_locked_at=now)
+    if acquired:
+        source.collection_locked_at = now
+        return True
+    return False
 
 
 def release_source_lock(source):

@@ -599,12 +599,12 @@
 
 .fj-offer-card.is-urgent {
   border-left-color: var(--fj-warning-text);
-  background: var(--fj-warning-bg);
+  background: var(--fj-surface);
 }
 
 .fj-offer-card.is-last-day {
   border-left-color: var(--fj-danger-text);
-  background: var(--fj-danger-bg);
+  background: var(--fj-surface);
 }
 
 .fj-offer-card.is-expired {
@@ -882,33 +882,32 @@
 }
 
 /* --------------------------------------------------------------------------
-   Fil d'Ariane, onglets
+   Retour, onglets
    -------------------------------------------------------------------------- */
 
-.fj-breadcrumb {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--fj-muted);
-  font-size: var(--fj-text-xs);
+.fj-backlink-row {
+  background: var(--fj-surface);
+  border-bottom: 1px solid var(--fj-border);
 }
 
-.fj-breadcrumb a {
-  /* Ce sont des liens de navigation : ils recoivent une zone tactile
-     confortable (recommandation WCAG 2.5.5). */
+.fj-backlink-row .fj-container {
+  padding-block: var(--fj-space-2);
+}
+
+.fj-backlink {
   display: inline-flex;
   align-items: center;
-  min-height: 2.5rem;
+  gap: 0.35rem;
+  min-height: 2.75rem;
   color: var(--fj-muted);
+  font-size: var(--fj-text-sm);
+  font-weight: var(--fj-weight-semibold);
+  text-decoration: none;
 }
 
-.fj-breadcrumb a:hover {
+.fj-backlink:hover {
   color: var(--fj-primary);
-}
-
-.fj-breadcrumb__separator {
-  color: var(--fj-border-strong);
+  text-decoration: none;
 }
 
 .fj-tabs {

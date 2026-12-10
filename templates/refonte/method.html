@@ -6,17 +6,16 @@
 {% block body_class %}has-method-page{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/refonte/method.css' %}?v=20261207-13">
+<link rel="stylesheet" href="{% static 'css/refonte/method.css' %}?v=20261207-14">
 {% endblock %}
 
 {% block content %}
-<div class="fj-method-breadcrumb">
+<div class="fj-backlink-row">
     <div class="fj-container">
-        <nav class="fj-breadcrumb" aria-label="Fil d’Ariane">
-            <a href="{% url 'home' %}">Accueil</a>
-            <span class="fj-breadcrumb__separator" aria-hidden="true">/</span>
-            <span aria-current="page">Comment ça marche</span>
-        </nav>
+        <a class="fj-backlink" href="{% url 'home' %}">
+            {% include "refonte/partials/icon.html" with name="arrow-left" extra_class="fj-icon--sm" %}
+            Retour aux offres
+        </a>
     </div>
 </div>
 

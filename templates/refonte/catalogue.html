@@ -7,10 +7,6 @@
 {% block content %}
 <section class="fj-page-head fj-home-head">
     <div class="fj-container">
-        <nav class="fj-breadcrumb" aria-label="Fil d’Ariane">
-            <span aria-current="page">Offres</span>
-        </nav>
-
         <div class="fj-page-head__row">
             <div class="fj-page-head__copy">
                 <h1 class="fj-h1">Emplois et stages au Burkina Faso</h1>
@@ -164,7 +160,7 @@
                     {% if page_obj.has_previous %}
                         <a
                             class="fj-pagination__link"
-                            href="?{% if querystring %}{{ querystring|safe }}&{% endif %}page={{ page_obj.previous_page_number }}"
+                            href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page_obj.previous_page_number }}"
                             aria-label="Page précédente"
                         >
                             {% include "refonte/partials/icon.html" with name="chevron-left" %}
@@ -183,7 +179,7 @@
                         {% else %}
                             <a
                                 class="fj-pagination__link"
-                                href="?{% if querystring %}{{ querystring|safe }}&{% endif %}page={{ number }}"
+                                href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ number }}"
                             >{{ number }}</a>
                         {% endif %}
                     {% endfor %}
@@ -191,7 +187,7 @@
                     {% if page_obj.has_next %}
                         <a
                             class="fj-pagination__link"
-                            href="?{% if querystring %}{{ querystring|safe }}&{% endif %}page={{ page_obj.next_page_number }}"
+                            href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page_obj.next_page_number }}"
                             aria-label="Page suivante"
                         >
                             {% include "refonte/partials/icon.html" with name="chevron-right" %}

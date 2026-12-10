@@ -64,8 +64,8 @@ class FakeResponse:
         else:
             self.payload = json.dumps(payload).encode('utf-8')
 
-    def read(self):
-        return self.payload
+    def read(self, size=-1):
+        return self.payload if size < 0 else self.payload[:size]
 
     def __enter__(self):
         return self
@@ -597,6 +597,18 @@ class AdapterTestCase(TestCase):
         self.assertEqual(body['temperature'], 0)
         self.assertEqual(body['messages'][1]['content'], 'Ma demande')
         self.assertEqual(answer, '{"title": "Poste"}')
+
+    def test_an_oversized_ai_response_is_rejected(self):
+        response = FakeResponse(raw='x' * (ia.MAX_AI_RESPONSE_BYTES + 1))
+        adapter = ia.OpenAICompatibleAdapter(
+            base_url='https://exemple.test/v1',
+            api_key='une-cle',
+            model='un-modele',
+        )
+
+        with mock.patch.object(ia.urllib.request, 'urlopen', return_value=response):
+            with self.assertRaises(ia.AiRequestError):
+                adapter.complete('demande')
 
     def test_the_strict_json_mode_is_optional(self):
         adapter = ia.OpenAICompatibleAdapter(

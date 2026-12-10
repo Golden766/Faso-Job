@@ -42,6 +42,8 @@ from .sections import apply_section_fallbacks, section_hint
 
 logger = logging.getLogger(__name__)
 
+MAX_AI_RESPONSE_BYTES = 2 * 1024 * 1024
+
 # Version du prompt : elle est inscrite avec chaque extraction pour que
 # l'equipage sache a quelles consignes la reponse a ete obtenue.
 PROMPT_VERSION = 'v2'
@@ -202,6 +204,14 @@ class OpenAICompatibleAdapter(BaseAdapter):
         if not self.is_configured():
             return None
 
+        from .http import validate_public_url
+
+        valid, validation_error = validate_public_url(self.endpoint)
+        if not valid:
+            raise AiRequestError(
+                'Adresse du service IA refusee : %s' % validation_error
+            )
+
         body = json.dumps(self.build_payload(prompt, system)).encode('utf-8')
         request = urllib.request.Request(
             self.endpoint,
@@ -216,11 +226,18 @@ class OpenAICompatibleAdapter(BaseAdapter):
 
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                raw = response.read().decode('utf-8', errors='replace')
+                raw_bytes = response.read(MAX_AI_RESPONSE_BYTES + 1)
+                if len(raw_bytes) > MAX_AI_RESPONSE_BYTES:
+                    raise AiRequestError(
+                        'Reponse du service IA trop volumineuse.'
+                    )
+                raw = raw_bytes.decode('utf-8', errors='replace')
         except urllib.error.HTTPError as error:
             detail = ''
             try:
-                detail = error.read().decode('utf-8', errors='replace')[:500]
+                detail = error.read(MAX_AI_RESPONSE_BYTES).decode(
+                    'utf-8', errors='replace'
+                )[:500]
             except Exception:
                 detail = ''
             logger.warning('Appel IA refuse (HTTP %s) : %s', error.code, detail)

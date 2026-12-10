@@ -45,14 +45,6 @@ class Command(BaseCommand):
             action='store_true',
             help='Affiche les sources qui seraient collectees, sans rien faire.',
         )
-        parser.add_argument(
-            '--ignorer-robots',
-            action='store_true',
-            help=(
-                'Ignore le fichier robots.txt du site. A n utiliser que si '
-                'l autorisation de la source l autorise explicitement.'
-            ),
-        )
 
     def handle(self, *args, **options):
         sources = self._sources(options)
