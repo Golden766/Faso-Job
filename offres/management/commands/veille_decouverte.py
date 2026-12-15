@@ -15,7 +15,7 @@ L option --sans-conditions allege la verification : elle n va pas lire
 les pages de conditions d utilisation du site.
 """
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 
 from offres.veille import decouverte, decouverte_ia
 

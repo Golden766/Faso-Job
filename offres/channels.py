@@ -74,7 +74,7 @@ class NotConfiguredAdapter(BaseAdapter):
         return False
 
     def send(self, recipient, body, offer=None, submission=None):
-        message = OutboundMessage.objects.create(
+        OutboundMessage.objects.create(
             channel=self.channel,
             recipient=recipient,
             body=body,

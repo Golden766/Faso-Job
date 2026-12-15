@@ -78,10 +78,10 @@ class VeillePageAccessTest(TestCase):
 
     def setUp(self):
         self.url = reverse('admin-veille')
-        self.user = get_user_model().objects.create_user(
+        self.user = get_user_model().objects.create_superuser(
             username='veilleur',
+            email='veilleur@example.bf',
             password='motdepasse-test-1',
-            is_staff=True,
         )
 
     def test_an_anonymous_visitor_is_sent_to_the_login_page(self):

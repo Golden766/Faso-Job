@@ -5,7 +5,6 @@ fichier de sauvegarde, la retention, l'historique et surtout la
 restauration, qui doit recreer fidelement les donnees.
 """
 
-import datetime
 import os
 import shutil
 import tempfile
@@ -147,7 +146,6 @@ class BackupRunTest(BackupTestCase):
         self.configuration.save()
 
         for index in range(4):
-            moment = datetime.datetime(2026, 1, 1, 0, index, 0)
             backups.perform_backup(configuration=self.configuration)
             # On renomme le fichier pour controler l'ordre chronologique.
             files = backups.list_backup_files(self.configuration)
@@ -449,7 +447,7 @@ class RestoreRegressionTest(BackupTestCase):
         Vider une table mere avant sa fille viole la contrainte de cle
         etrangere : la restauration doit suivre l ordre des modeles.
         """
-        report = OfferReport.objects.create(
+        OfferReport.objects.create(
             reason=OfferReport.REASON_FEES,
             suspect_title='Annonce signalee',
             suspect_phone='+226 70 00 00 33',

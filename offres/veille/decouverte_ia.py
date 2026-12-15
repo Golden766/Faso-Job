@@ -14,8 +14,6 @@ autorisation humaine.
 
 import json
 import logging
-import re
-import urllib.parse
 
 from . import ia
 from .decouverte import SourceCandidate, is_forbidden_domain

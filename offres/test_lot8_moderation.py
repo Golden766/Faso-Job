@@ -16,7 +16,6 @@ from . import moderation
 from .models import (
     BlacklistedContact,
     Offer,
-    OfferClick,
     OfferSubmission,
     OfferView,
     PlatformSettings,

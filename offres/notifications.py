@@ -58,9 +58,6 @@ def _alert_recipients():
 
 
 def _sender():
-    from .models import PlatformSettings
-
-    platform_settings = PlatformSettings.load()
     return settings.DEFAULT_FROM_EMAIL or 'contact@fasojob.local'
 
 

@@ -13,9 +13,8 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 from django.db import connection
-from django.utils import timezone
 
 
 class Command(BaseCommand):

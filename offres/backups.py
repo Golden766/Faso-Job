@@ -24,7 +24,6 @@ sans rien ecrire, `install_backup` ecrit reellement.
 
 import json
 import shutil
-import tarfile
 import zipfile
 from datetime import date, datetime, time
 from decimal import Decimal

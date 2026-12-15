@@ -19,11 +19,9 @@ from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
 
 from offres.models import (  # noqa: E402
-    CollectedAnnouncement,
     Offer,
     OfferReport,
     OfferSubmission,
-    VeilleRun,
 )
 
 settings.ALLOWED_HOSTS = list(settings.ALLOWED_HOSTS) + ['testserver']

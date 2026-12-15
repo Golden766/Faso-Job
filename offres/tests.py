@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import TestCase
@@ -109,6 +110,7 @@ class OfferModelTest(TestCase):
 
 class OfferViewTest(TestCase):
     def setUp(self):
+        cache.clear()
         self.source = Source.objects.create(name='Source fiable', url='https://example.com', is_verified=True)
         self.category = Category.objects.create(name='Data', slug='data')
 
@@ -544,7 +546,7 @@ class OfferViewTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['page_obj'].number, 2)
-        self.assertContains(response, 'location=Ouagadougou&page=1')
+        self.assertContains(response, 'location=Ouagadougou&amp;page=1')
 
     def test_public_submission_is_saved_pending_and_not_published(self):
         response = self.client.post(

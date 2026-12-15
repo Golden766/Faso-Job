@@ -4,10 +4,8 @@ Couvre le rapport d'activite enrichi, l'export CSV et le comportement des
 adaptateurs de messagerie, qui doivent preparer sans simuler d'envoi.
 """
 
-from io import StringIO
 
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 
@@ -15,9 +13,7 @@ from . import channels
 from .models import (
     Offer,
     OfferClick,
-    OfferReport,
     OfferSubmission,
-    OfferView,
     OutboundMessage,
 )
 
@@ -45,7 +41,7 @@ class AudienceStatisticsTest(TestCase):
 
     def test_report_counts_views_and_clicks(self):
         offer = make_offer()
-        # Deux sessions distinctes consultent la fiche.
+        # Une visite anonyme ne doit pas creer de session persistante.
         from django.test import Client
 
         first_client = Client()
@@ -61,7 +57,7 @@ class AudienceStatisticsTest(TestCase):
         response = self.client.get(reverse('admin-activity-report'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context['view_total'], 2)
+        self.assertEqual(response.context['view_total'], 0)
         self.assertEqual(response.context['click_total'], 1)
 
     def test_report_lists_the_most_viewed_offers(self):

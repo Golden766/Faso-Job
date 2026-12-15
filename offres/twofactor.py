@@ -19,7 +19,6 @@ import struct
 import time
 
 from django.conf import settings
-from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 

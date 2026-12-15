@@ -394,7 +394,6 @@ def read_conditions(url, delay=None):
 
     base = '%s://%s' % (urlparse(url).scheme or 'https', domain)
     pages = []
-    citation = ''
     permission = ''
 
     for chemin in CHEMIN_CONDITIONS:
