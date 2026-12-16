@@ -240,10 +240,330 @@ class TwoFactorSetupTest(TestCase):
             {'action': 'confirm', 'code': twofactor.current_code(secret)},
         )
 
-        self.client.post(reverse('two_factor_settings'), {'action': 'deactivate'})
+        self.client.post(
+            reverse('two_factor_settings'),
+            {
+                'action': 'deactivate',
+                'password': 'test-password',
+                'code': twofactor.current_code(secret),
+            },
+        )
 
         device.refresh_from_db()
         self.assertFalse(device.is_active)
+
+    def test_deactivate_without_password_is_refused(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+
+        response = self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'deactivate', 'code': twofactor.current_code(secret)},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        device.refresh_from_db()
+        self.assertTrue(device.is_active)
+
+    def test_deactivate_with_wrong_password_is_refused(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+
+        self.client.post(
+            reverse('two_factor_settings'),
+            {
+                'action': 'deactivate',
+                'password': 'wrong-password',
+                'code': twofactor.current_code(secret),
+            },
+        )
+
+        device.refresh_from_db()
+        self.assertTrue(device.is_active)
+
+    def test_deactivate_with_wrong_totp_is_refused(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+
+        self.client.post(
+            reverse('two_factor_settings'),
+            {
+                'action': 'deactivate',
+                'password': 'test-password',
+                'code': '000000',
+            },
+        )
+
+        device.refresh_from_db()
+        self.assertTrue(device.is_active)
+
+    def test_deactivate_with_recovery_code_invalidates_recovery_codes(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+        recovery = TwoFactorRecoveryCode.objects.filter(device=device).first()
+        recovery.code_hash = twofactor.hash_code('ABCDE-FGHIJ')
+        recovery.save(update_fields=['code_hash'])
+
+        self.client.post(
+            reverse('two_factor_settings'),
+            {
+                'action': 'deactivate',
+                'password': 'test-password',
+                'code': 'ABCDE-FGHIJ',
+            },
+        )
+
+        device.refresh_from_db()
+        self.assertFalse(device.is_active)
+        self.assertFalse(
+            TwoFactorRecoveryCode.objects.filter(device=device).exists()
+        )
+
+    def test_recovery_code_cannot_be_reused_for_sensitive_operation(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+        recovery = TwoFactorRecoveryCode.objects.filter(device=device).first()
+        recovery.code_hash = twofactor.hash_code('ABCDE-FGHIJ')
+        recovery.save(update_fields=['code_hash'])
+
+        first = self.client.post(
+            reverse('two_factor_settings'),
+            {
+                'action': 'new_recovery_codes',
+                'password': 'test-password',
+                'code': 'ABCDE-FGHIJ',
+            },
+        )
+        second = self.client.post(
+            reverse('two_factor_settings'),
+            {
+                'action': 'new_recovery_codes',
+                'password': 'test-password',
+                'code': 'ABCDE-FGHIJ',
+            },
+        )
+
+        self.assertEqual(first.status_code, 302)
+        self.assertFalse(
+            TwoFactorRecoveryCode.objects.filter(
+                device=device,
+                code_hash=twofactor.hash_code('ABCDE-FGHIJ'),
+            ).exists()
+        )
+        self.assertEqual(second.status_code, 200)
+
+    def test_sensitive_totp_code_cannot_be_replayed(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+        code = twofactor.current_code(secret)
+
+        self.client.post(
+            reverse('two_factor_settings'),
+            {
+                'action': 'new_recovery_codes',
+                'password': 'test-password',
+                'code': code,
+            },
+        )
+        response = self.client.post(
+            reverse('two_factor_settings'),
+            {
+                'action': 'new_recovery_codes',
+                'password': 'test-password',
+                'code': code,
+            },
+        )
+
+        self.assertContains(response, 'vient déjà')
+
+    def test_recovery_regeneration_requires_reauth(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+        old_hashes = set(
+            TwoFactorRecoveryCode.objects.filter(device=device).values_list(
+                'code_hash', flat=True
+            )
+        )
+
+        response = self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'new_recovery_codes'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        new_hashes = set(
+            TwoFactorRecoveryCode.objects.filter(device=device).values_list(
+                'code_hash', flat=True
+            )
+        )
+        self.assertEqual(old_hashes, new_hashes)
+
+    def test_standalone_recovery_regeneration_requires_reauth(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+        old_hashes = set(
+            TwoFactorRecoveryCode.objects.filter(device=device).values_list(
+                'code_hash', flat=True
+            )
+        )
+        session = self.client.session
+        session['two_factor_verified_user_id'] = self.user.pk
+        session.save()
+
+        response = self.client.post(
+            reverse('two_factor_recovery_codes'),
+            {
+                'password': 'test-password',
+                'code': twofactor.current_code(secret),
+            },
+        )
+
+        self.assertRedirects(response, reverse('two_factor_settings'))
+        new_hashes = set(
+            TwoFactorRecoveryCode.objects.filter(device=device).values_list(
+                'code_hash', flat=True
+            )
+        )
+        self.assertNotEqual(old_hashes, new_hashes)
+
+    def test_standalone_recovery_get_does_not_change_codes(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+        old_hashes = set(
+            TwoFactorRecoveryCode.objects.filter(device=device).values_list(
+                'code_hash', flat=True
+            )
+        )
+        session = self.client.session
+        session['two_factor_verified_user_id'] = self.user.pk
+        session.save()
+
+        response = self.client.get(reverse('two_factor_recovery_codes'))
+
+        self.assertEqual(response.status_code, 405)
+        new_hashes = set(
+            TwoFactorRecoveryCode.objects.filter(device=device).values_list(
+                'code_hash', flat=True
+            )
+        )
+        self.assertEqual(old_hashes, new_hashes)
+
+    def test_valid_recovery_renewal_shows_new_codes_once_and_invalidates_old_ones(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+        old_code = 'ABCDE-FGHIJ'
+        TwoFactorRecoveryCode.objects.filter(device=device).delete()
+        TwoFactorRecoveryCode.objects.create(
+            device=device,
+            code_hash=twofactor.hash_code(old_code),
+        )
+
+        response = self.client.post(
+            reverse('two_factor_settings'),
+            {
+                'action': 'new_recovery_codes',
+                'password': 'test-password',
+                'code': old_code,
+            },
+            follow=True,
+        )
+
+        self.assertContains(response, 'Nouveaux codes de secours')
+        self.assertEqual(
+            TwoFactorRecoveryCode.objects.filter(device=device).count(),
+            8,
+        )
+        self.assertFalse(
+            TwoFactorRecoveryCode.objects.filter(
+                device=device,
+                code_hash=twofactor.hash_code(old_code),
+            ).exists()
+        )
+
+        second_view = self.client.get(reverse('two_factor_settings'))
+        self.assertNotContains(second_view, 'ABCDE')
+
+    def test_too_many_sensitive_attempts_is_limited(self):
+        self.client.post(reverse('two_factor_settings'), {'action': 'start'})
+        device = TwoFactorDevice.objects.get(user=self.user)
+        secret = twofactor.decrypt_secret(device.secret)
+        self.client.post(
+            reverse('two_factor_settings'),
+            {'action': 'confirm', 'code': twofactor.current_code(secret)},
+        )
+
+        for _ in range(5):
+            self.client.post(
+                reverse('two_factor_settings'),
+                {
+                    'action': 'deactivate',
+                    'password': 'wrong-password',
+                    'code': twofactor.current_code(secret),
+                },
+            )
+
+        response = self.client.post(
+            reverse('two_factor_settings'),
+            {
+                'action': 'deactivate',
+                'password': 'test-password',
+                'code': twofactor.current_code(secret),
+            },
+        )
+
+        self.assertContains(response, "Trop d&#x27;essais")
+        device.refresh_from_db()
+        self.assertTrue(device.is_active)
 
     def test_stored_secret_is_encrypted_in_database(self):
         """Le secret chiffre ne doit jamais apparaitre tel quel en base."""

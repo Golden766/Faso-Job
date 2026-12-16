@@ -321,72 +321,130 @@ def admin_dashboard_view(request):
     context = admin.site.each_context(request)
     now = timezone.localtime()
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    user = request.user
+    can_view_offers = user.has_perm('offres.view_offer')
+    can_view_submissions = user.has_perm('offres.view_offersubmission')
+    can_view_reports = user.has_perm('offres.view_offerreport')
+    can_view_blacklist = user.has_perm('offres.view_blacklistedcontact')
+    can_view_veille = user.has_perm('offres.view_collectedannouncement')
+    can_view_settings = user.is_superuser or user.has_perm(
+        'offres.view_platformsettings'
+    )
+
     active_offers = Offer.objects.published().not_expired(now)
+    if not can_view_offers:
+        active_offers = Offer.objects.none()
+
+    pending_submissions_count = (
+        OfferSubmission.objects.filter(status=OfferSubmission.STATUS_PENDING).count()
+        if can_view_submissions else 0
+    )
+    pending_offers_count = (
+        Offer.objects.filter(status=Offer.STATUS_PENDING).count()
+        if can_view_offers else 0
+    )
+    open_reports_count = (
+        OfferReport.objects.filter(
+            status__in=(OfferReport.STATUS_OPEN, OfferReport.STATUS_REVIEWED),
+        ).count()
+        if can_view_reports else 0
+    )
+    recent_offers = (
+        Offer.objects.select_related('category').order_by('-updated_at')[:5]
+        if can_view_offers else []
+    )
+    recent_reports = (
+        OfferReport.objects.select_related('offer').filter(
+            status__in=(OfferReport.STATUS_OPEN, OfferReport.STATUS_REVIEWED),
+        )[:4]
+        if can_view_reports else []
+    )
+    recent_submissions = (
+        OfferSubmission.objects.filter(status=OfferSubmission.STATUS_PENDING)[:4]
+        if can_view_submissions else []
+    )
 
     context.update(
         {
             'title': 'Tableau de bord éditorial',
             'today': now,
-            'pending_submissions_count': OfferSubmission.objects.filter(
-                status=OfferSubmission.STATUS_PENDING,
-            ).count(),
-            'pending_offers_count': Offer.objects.filter(
-                status=Offer.STATUS_PENDING,
-            ).count(),
-            'active_offers_count': active_offers.count(),
-            'expired_offers_count': _expired_offers(now).count(),
-            'offers_to_refresh_count': active_offers.filter(
-                availability_confirmed_at__isnull=True,
-            ).count(),
-            'open_reports_count': OfferReport.objects.filter(
-                status__in=(OfferReport.STATUS_OPEN, OfferReport.STATUS_REVIEWED),
-            ).count(),
-            'published_offers_count': Offer.objects.filter(
-                status=Offer.STATUS_PUBLISHED,
-                is_published=True,
-            ).count(),
-            'published_this_month_count': Offer.objects.filter(
-                status=Offer.STATUS_PUBLISHED,
-                published_at__gte=month_start,
-            ).count(),
-            'quarantined_offers_count': Offer.objects.filter(
-                quarantine_reason__gt='',
-                quarantine_reviewed_at__isnull=True,
-            ).count(),
-            'blocked_offers_count': Offer.objects.filter(
-                quarantine_severity='blocked',
-            ).count(),
-            'quarantined_submissions_count': OfferSubmission.objects.filter(
-                quarantine_reason__gt='',
-            ).count(),
-            'blacklist_total_count': BlacklistedContact.objects.count(),
-            'blacklist_blocked_count': BlacklistedContact.objects.filter(
-                status=BlacklistedContact.STATUS_BLOCKED,
-            ).count(),
-            'blacklist_watch_count': BlacklistedContact.objects.filter(
-                status=BlacklistedContact.STATUS_WATCH,
-            ).count(),
-            'veille_pending_count': CollectedAnnouncement.objects.filter(
-                status=CollectedAnnouncement.STATUS_DRAFT_CREATED,
-                offer__isnull=False,
-                offer__status=Offer.STATUS_DRAFT,
-            ).count(),
-            'veille_duplicate_count': CollectedAnnouncement.objects.filter(
-                duplicate_status__in=[
-                    CollectedAnnouncement.DUPLICATE_SUSPECTED,
-                    CollectedAnnouncement.DUPLICATE_CONFIRMED,
-                ],
-            ).count(),
-            'platform_settings': PlatformSettings.load(),
-            'recent_offers': Offer.objects.select_related('category').order_by(
-                '-updated_at'
-            )[:5],
-            'recent_reports': OfferReport.objects.select_related('offer').filter(
-                status__in=(OfferReport.STATUS_OPEN, OfferReport.STATUS_REVIEWED),
-            )[:4],
-            'recent_submissions': OfferSubmission.objects.filter(
-                status=OfferSubmission.STATUS_PENDING,
-            )[:4],
+            'pending_submissions_count': pending_submissions_count,
+            'pending_offers_count': pending_offers_count,
+            'active_offers_count': (
+                active_offers.count() if can_view_offers else 0
+            ),
+            'expired_offers_count': (
+                _expired_offers(now).count() if can_view_offers else 0
+            ),
+            'offers_to_refresh_count': (
+                active_offers.filter(
+                    availability_confirmed_at__isnull=True,
+                ).count()
+                if can_view_offers else 0
+            ),
+            'open_reports_count': open_reports_count,
+            'published_offers_count': (
+                Offer.objects.filter(status=Offer.STATUS_PUBLISHED, is_published=True).count()
+                if can_view_offers else 0
+            ),
+            'published_this_month_count': (
+                Offer.objects.filter(
+                    status=Offer.STATUS_PUBLISHED,
+                    published_at__gte=month_start,
+                ).count()
+                if can_view_offers else 0
+            ),
+            'quarantined_offers_count': (
+                Offer.objects.filter(
+                    quarantine_reason__gt='',
+                    quarantine_reviewed_at__isnull=True,
+                ).count()
+                if can_view_offers else 0
+            ),
+            'blocked_offers_count': (
+                Offer.objects.filter(quarantine_severity='blocked').count()
+                if can_view_offers else 0
+            ),
+            'quarantined_submissions_count': (
+                OfferSubmission.objects.filter(quarantine_reason__gt='').count()
+                if can_view_submissions else 0
+            ),
+            'blacklist_total_count': (
+                BlacklistedContact.objects.count() if can_view_blacklist else 0
+            ),
+            'blacklist_blocked_count': (
+                BlacklistedContact.objects.filter(
+                    status=BlacklistedContact.STATUS_BLOCKED,
+                ).count()
+                if can_view_blacklist else 0
+            ),
+            'blacklist_watch_count': (
+                BlacklistedContact.objects.filter(
+                    status=BlacklistedContact.STATUS_WATCH,
+                ).count()
+                if can_view_blacklist else 0
+            ),
+            'veille_pending_count': (
+                CollectedAnnouncement.objects.filter(
+                    status=CollectedAnnouncement.STATUS_DRAFT_CREATED,
+                    offer__isnull=False,
+                    offer__status=Offer.STATUS_DRAFT,
+                ).count()
+                if can_view_veille else 0
+            ),
+            'veille_duplicate_count': (
+                CollectedAnnouncement.objects.filter(
+                    duplicate_status__in=[
+                        CollectedAnnouncement.DUPLICATE_SUSPECTED,
+                        CollectedAnnouncement.DUPLICATE_CONFIRMED,
+                    ],
+                ).count()
+                if can_view_veille else 0
+            ),
+            'platform_settings': PlatformSettings.load() if can_view_settings else None,
+            'recent_offers': recent_offers,
+            'recent_reports': recent_reports,
+            'recent_submissions': recent_submissions,
             'submission_list_url': reverse('admin:offres_offersubmission_changelist'),
             'offer_list_url': reverse('admin:offres_offer_changelist'),
             'expired_offers_url': reverse('admin-expired-offers'),
@@ -403,6 +461,12 @@ def admin_dashboard_view(request):
             'activity_csv_url': reverse('admin-activity-report-csv'),
             'public_site_url': reverse('home'),
             'can_add_offer': request.user.has_perm('offres.add_offer'),
+            'can_view_offers': can_view_offers,
+            'can_view_submissions': can_view_submissions,
+            'can_view_reports': can_view_reports,
+            'can_view_blacklist': can_view_blacklist,
+            'can_view_veille': can_view_veille,
+            'can_view_settings': can_view_settings,
             'can_manage_categories': request.user.has_perm('offres.view_category'),
             'can_manage_sources': request.user.has_perm('offres.view_source'),
             'can_manage_users': request.user.has_perm('auth.view_user'),

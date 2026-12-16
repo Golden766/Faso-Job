@@ -5,13 +5,101 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
+from pathlib import Path
 
 MAX_EVIDENCE_SIZE = 5 * 1024 * 1024
+ALLOWED_EVIDENCE_EXTENSIONS = ('png', 'jpg', 'jpeg', 'webp', 'pdf')
 
 
 def validate_evidence_size(value):
     if value.size > MAX_EVIDENCE_SIZE:
         raise ValidationError('La preuve jointe ne doit pas dépasser 5 Mo.')
+
+
+def validate_evidence_file(value):
+    """Valide taille, extension et signature réelle d'une preuve."""
+    if not value:
+        return
+
+    try:
+        real_size = value.size
+    except (AttributeError, OSError):
+        raise ValidationError('Le fichier de preuve est illisible.')
+
+    if real_size < 1:
+        raise ValidationError('Le fichier de preuve est vide.')
+    if real_size > MAX_EVIDENCE_SIZE:
+        raise ValidationError('La preuve jointe ne doit pas dépasser 5 Mo.')
+
+    extension = Path(getattr(value, 'name', '')).suffix.lower().lstrip('.')
+    if extension not in ALLOWED_EVIDENCE_EXTENSIONS:
+        raise ValidationError(
+            'Extension de preuve non autorisée. Utilisez PNG, JPG, JPEG, WEBP ou PDF.'
+        )
+
+    detected_type = detect_evidence_type(value)
+    if detected_type is None:
+        raise ValidationError(
+            'Le contenu du fichier ne correspond pas à une preuve PNG, JPG, JPEG, WEBP ou PDF valide.'
+        )
+    normalized_detected = 'jpg' if detected_type == 'jpeg' else detected_type
+    normalized_extension = 'jpg' if extension == 'jpeg' else extension
+    if normalized_detected != normalized_extension:
+        raise ValidationError(
+            'Le contenu du fichier ne correspond pas à son extension.'
+        )
+
+
+def detect_evidence_type(value):
+    """Detecte le type réel sans charger le fichier intégralement en mémoire."""
+    try:
+        original_position = value.tell()
+    except (AttributeError, OSError):
+        original_position = 0
+
+    try:
+        value.seek(0)
+        header = value.read(32)
+        value.seek(0, 2)
+        file_size = value.tell()
+
+        if header.startswith(b'%PDF-'):
+            value.seek(max(0, file_size - 1024))
+            trailer = value.read(1024)
+            if b'%%EOF' not in trailer:
+                return None
+            detected = 'pdf'
+        elif header.startswith(b'\x89PNG\r\n\x1a\n'):
+            if file_size < 57:
+                return None
+            value.seek(-12, 2)
+            iend = value.read(12)
+            if iend != b'\x00\x00\x00\x00IEND\xaeB`\x82':
+                return None
+            detected = 'png'
+        elif header.startswith(b'\xff\xd8\xff'):
+            value.seek(max(0, file_size - 64))
+            tail = value.read(64)
+            if b'\xff\xd9' not in tail:
+                return None
+            detected = 'jpg'
+        elif header.startswith(b'RIFF') and header[8:12] == b'WEBP':
+            if file_size < 12:
+                return None
+            riff_size = int.from_bytes(header[4:8], 'little')
+            if riff_size != file_size - 8:
+                return None
+            detected = 'webp'
+        else:
+            return None
+        return detected
+    except (AttributeError, OSError, ValueError):
+        return None
+    finally:
+        try:
+            value.seek(original_position)
+        except (AttributeError, OSError):
+            pass
 
 
 class Source(models.Model):
@@ -970,6 +1058,7 @@ class OfferReport(models.Model):
         validators=[
             FileExtensionValidator(['png', 'jpg', 'jpeg', 'webp', 'pdf']),
             validate_evidence_size,
+            validate_evidence_file,
         ],
     )
     reporter_name = models.CharField('nom du déclarant', max_length=200, blank=True)

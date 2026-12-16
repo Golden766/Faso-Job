@@ -18,6 +18,8 @@ et voici pourquoi ».
 """
 
 import difflib
+import re
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .schema import normalize
 
@@ -37,6 +39,67 @@ SEUIL_DESCRIPTION = 0.8
 
 # Similarite des entreprises et des lieux.
 SEUIL_IDENTIQUE = 0.9
+
+TRACKING_QUERY_KEYS = {
+    'fbclid',
+    'gclid',
+    'dclid',
+    'msclkid',
+    'mc_cid',
+    'mc_eid',
+}
+TRACKING_QUERY_PREFIXES = ('utm_',)
+
+
+def normalize_url(value):
+    """Normalise les variantes techniques d'une URL de publication."""
+    if not isinstance(value, str):
+        return ''
+    text = value.strip()
+    if not text:
+        return ''
+
+    try:
+        parsed = urlsplit(text)
+    except ValueError:
+        return ''
+    if parsed.scheme.lower() not in ('http', 'https') or not parsed.netloc:
+        return ''
+
+    scheme = parsed.scheme.lower()
+    host = parsed.hostname or ''
+    if host:
+        host = host.lower().rstrip('.')
+    try:
+        port = parsed.port
+    except ValueError:
+        return ''
+    if (scheme == 'http' and port == 80) or (scheme == 'https' and port == 443):
+        port = None
+    if ':' in host:
+        host = '[%s]' % host
+
+    netloc = host
+    if port is not None:
+        netloc = '%s:%d' % (netloc, port)
+
+    path = parsed.path or '/'
+    if path != '/':
+        path = re.sub(r'/+', '/', path)
+        path = path.rstrip('/') or '/'
+
+    retained = []
+    for key, item_value in parse_qsl(parsed.query, keep_blank_values=True):
+        normalized_key = key.lower()
+        if normalized_key in TRACKING_QUERY_KEYS:
+            continue
+        if normalized_key.startswith(TRACKING_QUERY_PREFIXES):
+            continue
+        retained.append((key, item_value))
+    retained.sort(key=lambda pair: (pair[0].lower(), pair[1]))
+    query = urlencode(retained, doseq=True)
+
+    return urlunsplit((scheme, netloc, path, query, ''))
 
 
 def _tokens(value):
@@ -82,13 +145,16 @@ def compare(offer, extracted, source_url=''):
     score = 0.0
 
     if source_url:
-        known_links = {
-            offer.application_url or '',
-            getattr(offer, 'source_url', '') or '',
-        }
+        known_links = {getattr(offer, 'source_url', '') or ''}
         if offer.source_id and offer.source:
             known_links.add(offer.source.url or '')
-        if source_url in known_links:
+        normalized_source = normalize_url(source_url)
+        normalized_known = {
+            normalize_url(link)
+            for link in known_links
+            if normalize_url(link)
+        }
+        if normalized_source and normalized_source in normalized_known:
             score += 0.6
             reasons.append('Meme lien de source.')
 

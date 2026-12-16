@@ -12,6 +12,7 @@ jamais touche.
 import json
 import shutil
 import uuid
+import zipfile
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -35,6 +36,7 @@ class BackupInstallTestCase(TestCase):
     def setUp(self):
         self.directory_name = 'fasojob-install-test-%s' % uuid.uuid4().hex[:8]
         self.directory = Path(settings.BASE_DIR) / self.directory_name
+        self.directory.mkdir(parents=True, exist_ok=True)
         self.addCleanup(shutil.rmtree, self.directory, True)
 
         self.configuration = backups.get_configuration()
@@ -556,6 +558,81 @@ class InstallServiceTest(BackupInstallTestCase):
 
         self.assertIn('tables', payload)
         self.assertIn('offres_offer', payload['tables'])
+
+    def test_zip_corrupted_is_rejected(self):
+        path = self.directory / 'corrompue.zip'
+        path.write_bytes(b'not-a-zip')
+
+        with self.assertRaises(backups.BackupError):
+            backups.read_backup(path)
+
+    def test_zip_json_member_invalid_is_rejected(self):
+        path = self.directory / 'invalid-json.zip'
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr(backups.DATABASE_MEMBER, b'pas du json')
+
+        with self.assertRaises(backups.BackupError):
+            backups.store_uploaded_backup(
+                SimpleUploadedFile(
+                    path.name,
+                    path.read_bytes(),
+                    content_type='application/zip',
+                ),
+                self.configuration,
+            )
+
+    def test_zip_dangerous_path_is_rejected(self):
+        path = self.directory / 'danger.zip'
+        payload = {'exported_at': '', 'tables': {'offres_offer': {'columns': [], 'rows': []}}}
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr(backups.DATABASE_MEMBER, json.dumps(payload))
+            archive.writestr('media/../../escape.txt', b'interdit')
+
+        with self.assertRaises(backups.BackupError):
+            backups.read_backup(path)
+
+    def test_zip_absolute_media_path_is_rejected(self):
+        path = self.directory / 'absolute.zip'
+        payload = {'exported_at': '', 'tables': {'offres_offer': {'columns': [], 'rows': []}}}
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr(backups.DATABASE_MEMBER, json.dumps(payload))
+            archive.writestr('/media/escape.txt', b'interdit')
+
+        with self.assertRaises(backups.BackupError):
+            backups.read_backup(path)
+
+    def test_media_replacement_failure_rolls_back_database_and_media(self):
+        self.make_offer('Etat sauvegarde')
+        media_root = Path(settings.MEDIA_ROOT) / 'rollback-test'
+        media_root.mkdir(parents=True, exist_ok=True)
+        evidence = media_root / 'preuve.txt'
+        evidence.write_text('etat sauvegarde', encoding='utf-8')
+        self.addCleanup(shutil.rmtree, media_root, True)
+
+        self.configuration.include_media = True
+        self.configuration.save()
+        backups.perform_backup(configuration=self.configuration)
+        path = backups.list_backup_files(self.configuration)[0]
+
+        Offer.objects.all().delete()
+        self.make_offer('Etat courant')
+        evidence.write_text('etat courant', encoding='utf-8')
+        original_replace = backups.replace_directory
+        calls = 0
+
+        def fail_first_replacement(target, replacement):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise OSError('echec d écriture simulé')
+            return original_replace(target, replacement)
+
+        with patch('offres.backups.replace_directory', side_effect=fail_first_replacement):
+            with self.assertRaises(backups.BackupError):
+                backups.install_backup(path, configuration=self.configuration, actor=None)
+
+        self.assertTrue(Offer.objects.filter(title='Etat courant').exists())
+        self.assertEqual(evidence.read_text(encoding='utf-8'), 'etat courant')
 
 
 class BackupCommandCompatibilityTest(TestCase):

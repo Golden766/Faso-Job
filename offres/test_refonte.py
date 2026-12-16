@@ -1,5 +1,6 @@
 import tempfile
 from pathlib import Path
+import base64
 
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -7,6 +8,7 @@ from unittest.mock import patch
 from bs4 import BeautifulSoup
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 import re
 
@@ -589,6 +591,9 @@ class SubmitOfferViewTest(TestCase):
 
 
 class ReportFraudViewTest(TestCase):
+    def setUp(self):
+        cache.clear()
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -731,7 +736,9 @@ class ReportFraudViewTest(TestCase):
     def test_report_accepts_a_valid_evidence_file(self):
         upload = SimpleUploadedFile(
             'capture.png',
-            b'\x89PNG\r\n\x1a\n' + b'0' * 64,
+            base64.b64decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+            ),
             content_type='image/png',
         )
 
@@ -743,6 +750,71 @@ class ReportFraudViewTest(TestCase):
         self.assertRedirects(response, f"{reverse('report_fraud')}?recu=1")
         report = OfferReport.objects.get()
         self.assertIn('signalements/', report.evidence.name)
+
+    def test_report_accepts_pdf_jpeg_and_webp_signatures(self):
+        webp_body = b'WEBP' + b'VP8 ' + b'0' * 16
+        webp = b'RIFF' + len(webp_body).to_bytes(4, 'little') + webp_body
+        uploads = (
+            ('document.pdf', b'%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF', 'application/pdf'),
+            ('capture.jpg', b'\xff\xd8\xff\xe0jpeg-data\xff\xd9', 'image/jpeg'),
+            ('capture.jpeg', b'\xff\xd8\xff\xe0jpeg-data\xff\xd9', 'image/jpeg'),
+            ('capture.webp', webp, 'image/webp'),
+        )
+        for name, content, content_type in uploads:
+            with self.subTest(name=name):
+                upload = SimpleUploadedFile(name, content, content_type=content_type)
+                response = self.client.post(
+                    reverse('report_fraud'),
+                    self.valid_payload(evidence=upload),
+                )
+                self.assertRedirects(response, f"{reverse('report_fraud')}?recu=1")
+                OfferReport.objects.all().delete()
+
+    def test_report_rejects_executable_renamed_as_pdf(self):
+        upload = SimpleUploadedFile(
+            'preuve.pdf',
+            b'MZ' + b'0' * 64,
+            content_type='application/pdf',
+        )
+
+        response = self.client.post(
+            reverse('report_fraud'),
+            self.valid_payload(evidence=upload),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(OfferReport.objects.exists())
+        self.assertContains(response, 'ne correspond pas')
+
+    def test_report_rejects_html_renamed_as_png(self):
+        upload = SimpleUploadedFile(
+            'capture.png',
+            b'<html><body>non-image</body></html>',
+            content_type='image/png',
+        )
+
+        response = self.client.post(
+            reverse('report_fraud'),
+            self.valid_payload(evidence=upload),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(OfferReport.objects.exists())
+
+    def test_report_rejects_corrupted_png(self):
+        upload = SimpleUploadedFile(
+            'capture.png',
+            b'\x89PNG\r\n\x1a\n' + b'incomplete',
+            content_type='image/png',
+        )
+
+        response = self.client.post(
+            reverse('report_fraud'),
+            self.valid_payload(evidence=upload),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(OfferReport.objects.exists())
 
     def test_report_rejects_an_unsupported_evidence_extension(self):
         upload = SimpleUploadedFile(
@@ -779,7 +851,9 @@ class ReportFraudViewTest(TestCase):
     def test_evidence_is_only_downloadable_by_staff(self):
         upload = SimpleUploadedFile(
             'capture.png',
-            b'\x89PNG\r\n\x1a\n' + b'0' * 64,
+            base64.b64decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+            ),
             content_type='image/png',
         )
         self.client.post(reverse('report_fraud'), self.valid_payload(evidence=upload))

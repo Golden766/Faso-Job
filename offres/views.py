@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from .forms import OfferReportForm, OfferSubmissionForm
-from .models import EvidenceAccessLog, Offer, OfferReport
+from .models import EvidenceAccessLog, Offer, OfferReport, detect_evidence_type
 
 logger = logging.getLogger(__name__)
 
@@ -641,16 +641,12 @@ def report_evidence_view(request, pk):
     report = get_object_or_404(OfferReport, pk=pk)
     if not report.evidence:
         raise Http404('Aucune preuve jointe à ce signalement.')
+    extension = Path(report.evidence.name).suffix.lower().lstrip('.')
     with report.evidence.open('rb') as evidence:
-        header = evidence.read(16)
-    extension = Path(report.evidence.name).suffix.lower()
-    accepted = (
-        (extension == '.pdf' and header.startswith(b'%PDF-'))
-        or (extension in {'.png'} and header.startswith(b'\x89PNG\r\n\x1a\n'))
-        or (extension in {'.jpg', '.jpeg'} and header.startswith(b'\xff\xd8\xff'))
-        or (extension == '.webp' and header.startswith(b'RIFF'))
-    )
-    if not accepted:
+        detected = detect_evidence_type(evidence)
+    normalized_detected = 'jpg' if detected == 'jpeg' else detected
+    normalized_extension = 'jpg' if extension == 'jpeg' else extension
+    if normalized_detected is None or normalized_detected != normalized_extension:
         raise Http404('Format de preuve non valide.')
     logger.info(
         'Evidence downloaded: report=%s user=%s ip=%s',

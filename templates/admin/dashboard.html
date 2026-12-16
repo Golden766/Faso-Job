@@ -35,7 +35,7 @@
             </div>
         </div>
 
-        {% if open_reports_count %}
+        {% if can_view_reports and open_reports_count %}
             <a class="dashboard-alert" href="{{ report_list_url }}?status__exact=open">
                 <span class="dashboard-alert__icon" aria-hidden="true">!</span>
                 <span class="dashboard-alert__body">
@@ -44,7 +44,7 @@
                 </span>
                 <span class="dashboard-alert__link">Ouvrir les signalements →</span>
             </a>
-        {% else %}
+        {% elif can_view_reports %}
             <div class="dashboard-alert dashboard-alert--calm">
                 <span class="dashboard-alert__icon" aria-hidden="true">✓</span>
                 <span class="dashboard-alert__body">
@@ -55,6 +55,7 @@
         {% endif %}
 
         <section class="dashboard-metrics" aria-label="Indicateurs">
+            {% if can_view_offers %}
             <a class="metric-card" href="{{ offer_list_url }}?status__exact=published">
                 <span>Offres actives</span>
                 <strong>{{ active_offers_count }}</strong>
@@ -75,11 +76,14 @@
                 <strong>{{ offers_to_refresh_count }}</strong>
                 <small>Offres actives sans date de confirmation</small>
             </a>
+            {% endif %}
+            {% if can_view_reports %}
             <a class="metric-card metric-card--danger" href="{{ report_list_url }}?status__exact=open">
                 <span>Signalements ouverts</span>
                 <strong>{{ open_reports_count }}</strong>
                 <small>Vérification humaine requise</small>
             </a>
+            {% endif %}
             {% if perms.offres.view_blacklistedcontact %}
                 <a class="metric-card" href="{{ blacklist_list_url }}">
                     <span>Liste noire</span>
@@ -102,21 +106,27 @@
                 <span>Les nouvelles annonces attendent toujours une vérification.</span>
             </div>
             <div class="dashboard-task-grid">
+                {% if can_view_offers %}
                 <a class="dashboard-task-card" href="{{ offer_list_url }}?status__exact=pending_review">
                     <strong>{{ pending_offers_count }} annonce{{ pending_offers_count|pluralize }} à contrôler</strong>
                     <span>Vérifier les informations, la source et les modalités avant publication.</span>
                     <span class="dashboard-task-link">Ouvrir la file de contrôle →</span>
                 </a>
+                {% endif %}
+                {% if can_view_submissions %}
                 <a class="dashboard-task-card" href="{{ submission_list_url }}?status__exact=pending">
                     <strong>{{ pending_submissions_count }} proposition{{ pending_submissions_count|pluralize }} reçue{{ pending_submissions_count|pluralize }}</strong>
                     <span>Examiner les annonces envoyées par les entreprises ou contributeurs.</span>
                     <span class="dashboard-task-link">Examiner les propositions →</span>
                 </a>
+                {% endif %}
+                {% if can_view_offers %}
                 <a class="dashboard-task-card" href="{{ offer_list_url }}">
                     <strong>{{ offers_to_refresh_count }} offre{{ offers_to_refresh_count|pluralize }} à confirmer</strong>
                     <span>Confirmer séparément si les annonces sont toujours disponibles.</span>
                     <span class="dashboard-task-link">Voir les offres →</span>
                 </a>
+                {% endif %}
                 {% if perms.offres.view_blacklistedcontact %}
                 <a class="dashboard-task-card" href="{{ blacklist_list_url }}">
                     <strong>{{ blacklist_total_count }} contact{{ blacklist_total_count|pluralize }} sur liste noire</strong>
@@ -135,6 +145,7 @@
         </section>
 
         <div class="dashboard-columns">
+            {% if can_view_offers %}
             <section class="dashboard-section" aria-labelledby="recent-title">
                 <div class="dashboard-section-heading">
                     <h2 id="recent-title">Dernières offres modifiées</h2>
@@ -167,7 +178,9 @@
                     </table>
                 </div>
             </section>
+            {% endif %}
 
+            {% if can_view_reports %}
             <section class="dashboard-section" aria-labelledby="reports-title">
                 <div class="dashboard-section-heading">
                     <h2 id="reports-title">Signalements à traiter</h2>
@@ -194,8 +207,10 @@
                     {% endfor %}
                 </ul>
             </section>
+            {% endif %}
         </div>
 
+        {% if can_view_submissions %}
         <section class="dashboard-section" aria-labelledby="submissions-title">
             <div class="dashboard-section-heading">
                 <h2 id="submissions-title">Dernières propositions reçues</h2>
@@ -228,6 +243,7 @@
                 </table>
             </div>
         </section>
+        {% endif %}
 
         <aside class="dashboard-help">
             <span class="dashboard-help-icon" aria-hidden="true">i</span>

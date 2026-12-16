@@ -15,6 +15,42 @@ from .models import CollectedAnnouncement, Offer, Source
 from .veille import dedup
 
 
+class UrlNormalizationTestCase(TestCase):
+    def test_tracking_parameters_and_fragment_are_removed(self):
+        first = dedup.normalize_url(
+            'HTTPS://Exemple.BF/offre/123/?utm_source=facebook#details'
+        )
+        second = dedup.normalize_url('https://exemple.bf/offre/123')
+
+        self.assertEqual(first, second)
+
+    def test_default_port_slash_and_case_are_normalized(self):
+        first = dedup.normalize_url('http://EXemple.BF:80/offre/123/')
+        second = dedup.normalize_url('http://exemple.bf/offre/123')
+
+        self.assertEqual(first, second)
+        self.assertEqual(
+            dedup.normalize_url('https://exemple.bf:443/offre/123'),
+            'https://exemple.bf/offre/123',
+        )
+
+    def test_offer_identifiers_are_preserved(self):
+        first = dedup.normalize_url('https://exemple.bf/offre?id=123')
+        second = dedup.normalize_url('https://exemple.bf/offre?id=456')
+
+        self.assertNotEqual(first, second)
+
+    def test_tracking_keys_and_parameters_are_distinguished(self):
+        with_tracking = dedup.normalize_url(
+            'https://exemple.bf/offre?id=123&fbclid=abc&utm_campaign=test'
+        )
+        without_tracking = dedup.normalize_url(
+            'https://exemple.bf/offre?id=123'
+        )
+
+        self.assertEqual(with_tracking, without_tracking)
+
+
 class TextSimilarityTestCase(TestCase):
     """La mesure de ressemblance entre deux textes."""
 
@@ -116,11 +152,41 @@ class DuplicateDetectionTestCase(TestCase):
         score, reasons = dedup.compare(
             self.offer,
             {'title': 'Poste entierement different'},
-            source_url=source_url,
+            source_url='HTTPS://emplois.exemple.bf:443/offre/identique?utm_source=facebook',
         )
 
         self.assertGreaterEqual(score, dedup.SEUIL_DOUBLON)
         self.assertIn('Meme lien de source.', reasons)
+
+    def test_application_url_is_not_used_as_publication_link(self):
+        self.offer.application_url = 'https://exemple.test/postuler/unique'
+        self.offer.save(update_fields=['application_url'])
+        self.offer.source_url = ''
+        self.offer.save(update_fields=['source_url'])
+
+        score, reasons = dedup.compare(
+            self.offer,
+            {'title': 'Poste entierement different'},
+            source_url='https://exemple.test/postuler/unique',
+        )
+
+        self.assertLess(score, dedup.SEUIL_DOUBLON)
+        self.assertNotIn('Meme lien de source.', reasons)
+
+    def test_different_offer_ids_remain_distinct(self):
+        first = dedup.normalize_url('https://exemple.bf/offre?id=123')
+        second = dedup.normalize_url('https://exemple.bf/offre?id=456')
+        self.offer.source_url = first
+        self.offer.save(update_fields=['source_url'])
+
+        score, reasons = dedup.compare(
+            self.offer,
+            {'title': 'Poste entierement different'},
+            source_url=second,
+        )
+
+        self.assertLess(score, dedup.SEUIL_DOUBLON)
+        self.assertNotIn('Meme lien de source.', reasons)
 
     def test_nothing_is_deleted(self):
         """Un rapprochement ne modifie rien au catalogue."""

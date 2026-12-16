@@ -138,6 +138,14 @@
             </div>
             <form method="post" action="{% url 'two_factor_recovery_codes' %}">
                 {% csrf_token %}
+                <div class="form-row">
+                    <label for="id_recovery_password">Mot de passe actuel :</label>
+                    <input type="password" name="password" id="id_recovery_password" autocomplete="current-password" required>
+                </div>
+                <div class="form-row">
+                    <label for="id_recovery_code">Code TOTP actuel ou code de secours :</label>
+                    <input type="text" name="code" id="id_recovery_code" autocomplete="one-time-code" required>
+                </div>
                 <div class="submit-row">
                     <input type="submit" value="Générer de nouveaux codes de secours">
                 </div>
@@ -154,6 +162,14 @@
             <form method="post">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="deactivate">
+                <div class="form-row">
+                    <label for="id_disable_password">Mot de passe actuel :</label>
+                    <input type="password" name="password" id="id_disable_password" autocomplete="current-password" required>
+                </div>
+                <div class="form-row">
+                    <label for="id_disable_code">Code TOTP actuel ou code de secours :</label>
+                    <input type="text" name="code" id="id_disable_code" autocomplete="one-time-code" required>
+                </div>
                 <div class="submit-row">
                     <input type="submit" value="Désactiver la double authentification" class="fj-admin-danger">
                 </div>

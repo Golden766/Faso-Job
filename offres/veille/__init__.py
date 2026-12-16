@@ -28,6 +28,7 @@ from .dedup import (
     already_collected,
     compare,
     find_duplicates,
+    normalize_url,
     text_similarity,
 )
 from .ia import (
@@ -56,5 +57,6 @@ __all__ = [
     'extract_announcement',
     'find_duplicates',
     'get_adapter',
+    'normalize_url',
     'text_similarity',
 ]

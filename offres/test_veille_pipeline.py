@@ -199,7 +199,7 @@ class DraftCreationTestCase(TestCase):
             CollectedAnnouncement.EXTRACTION_DONE,
         )
         self.assertEqual(announcement.ai_model, 'modele-de-test')
-        self.assertEqual(announcement.ai_prompt_version, 'v2')
+        self.assertEqual(announcement.ai_prompt_version, 'v3')
         self.assertIn('raw', announcement.extracted_data)
         self.assertIn('transferred', announcement.extracted_data)
         self.assertIn('missing', announcement.extracted_data)

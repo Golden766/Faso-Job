@@ -111,7 +111,7 @@ if RUNNING_TESTS:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
+            'NAME': ':memory:',
         }
     }
 elif USE_POSTGRES and DATABASE_URL and 'YOUR_PROJECT' not in DATABASE_URL and 'YOUR_PASSWORD' not in DATABASE_URL:

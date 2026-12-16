@@ -7,6 +7,9 @@ vérification des offres et la matrice des rôles éditoriaux.
 from io import StringIO
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.conf import settings
+from django.db import connection
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
@@ -451,6 +454,64 @@ class DashboardBlacklistTest(TestCase):
 
 
 class EditorialRolesPermissionTest(TestCase):
+    def test_tests_use_sqlite_in_memory(self):
+        self.assertEqual(
+            settings.DATABASES['default']['ENGINE'],
+            'django.db.backends.sqlite3',
+        )
+        test_name = str(settings.DATABASES['default']['NAME'])
+        connection_name = str(connection.settings_dict['NAME'])
+        self.assertTrue(
+            test_name == ':memory:' or 'memorydb' in test_name
+        )
+        self.assertTrue(
+            connection_name == ':memory:' or 'memorydb' in connection_name
+        )
+
+    def test_dashboard_hides_all_unpermitted_sensitive_categories(self):
+        user = get_user_model().objects.create_user(
+            username='lecture-offres-seule',
+            password='test-password',
+            is_staff=True,
+        )
+        user.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label='offres',
+                codename='view_offer',
+            )
+        )
+        BlacklistedContact.objects.create(
+            phone_number='+226 70 00 00 00',
+            organization='Entite sensible',
+        )
+        OfferReport.objects.create(
+            reason=OfferReport.REASON_FEES,
+            suspect_title='Signalement sensible',
+            details='Details internes.',
+        )
+        OfferSubmission.objects.create(
+            title='Proposition sensible',
+            company_name='Entreprise sensible',
+            details='Description sensible',
+            status=OfferSubmission.STATUS_PENDING,
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse('admin:index'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['open_reports_count'], 0)
+        self.assertEqual(response.context['pending_submissions_count'], 0)
+        self.assertEqual(response.context['blacklist_total_count'], 0)
+        self.assertEqual(response.context['blacklist_blocked_count'], 0)
+        self.assertEqual(response.context['blacklist_watch_count'], 0)
+        self.assertEqual(response.context['veille_pending_count'], 0)
+        self.assertEqual(response.context['recent_reports'], [])
+        self.assertEqual(response.context['recent_submissions'], [])
+        self.assertNotContains(response, 'Signalement sensible')
+        self.assertNotContains(response, 'Proposition sensible')
+        self.assertNotContains(response, 'Entite sensible')
+
     def test_editor_can_view_but_not_change_the_blacklist(self):
         user = create_editorial_user('editeur', 'editor')
         self.client.force_login(user)

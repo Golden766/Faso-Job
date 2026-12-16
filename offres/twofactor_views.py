@@ -87,17 +87,19 @@ def two_factor_settings_view(request):
 
         elif action == 'deactivate':
             device = TwoFactorDevice.objects.filter(user=user).first()
-            if device is not None:
+            if device is not None and _verify_sensitive_reauth(request, device, 'deactivate'):
                 device.is_active = False
                 device.confirmed_at = None
-                device.save()
+                device.save(update_fields=['is_active', 'confirmed_at'])
+                TwoFactorRecoveryCode.objects.filter(device=device).delete()
                 request.session.pop('two_factor_verified_user_id', None)
                 messages.success(request, 'Double authentification désactivée.')
 
         elif action == 'new_recovery_codes':
             device = TwoFactorDevice.objects.filter(user=user).first()
-            if device is not None:
+            if device is not None and _verify_sensitive_reauth(request, device, 'recovery'):
                 recovery_codes = _replace_recovery_codes(device)
+                request.session['two_factor_new_codes'] = recovery_codes
                 messages.success(
                     request,
                     'Nouveaux codes de secours générés. '
@@ -146,6 +148,53 @@ def _replace_recovery_codes(device):
             code_hash=twofactor.hash_code(code),
         )
     return codes
+
+
+def _verify_sensitive_reauth(request, device, action):
+    """Exige le mot de passe actuel plus un TOTP ou code de secours."""
+    password = request.POST.get('password', '')
+    code = request.POST.get('code', '').strip()
+    user = request.user
+
+    attempt_key = (
+        f'two_factor_sensitive_attempts:{device.pk}:{action}:'
+        f'{request.META.get("REMOTE_ADDR", "")}'
+    )
+    attempts = cache.get(attempt_key, 0)
+    if attempts >= 5:
+        messages.error(request, "Trop d'essais. Réessayez dans quinze minutes.")
+        return False
+
+    if not password or not user.check_password(password):
+        cache.set(attempt_key, attempts + 1, 15 * 60)
+        messages.error(request, "Mot de passe actuel incorrect.")
+        return False
+
+    if not code:
+        cache.set(attempt_key, attempts + 1, 15 * 60)
+        messages.error(request, "Code TOTP ou code de secours requis.")
+        return False
+
+    secret = twofactor.decrypt_secret(device.secret)
+    counter = twofactor.verify_code_counter(secret, code)
+    if counter is not None:
+        last_counter = request.session.get('two_factor_sensitive_last_totp_counter')
+        login_counter = request.session.get('two_factor_last_totp_counter')
+        if counter == last_counter or counter == login_counter:
+            cache.set(attempt_key, attempts + 1, 15 * 60)
+            messages.error(request, "Ce code vient déjà d'être utilisé.")
+            return False
+        cache.delete(attempt_key)
+        request.session['two_factor_sensitive_last_totp_counter'] = counter
+        return True
+
+    if _consume_recovery_code(device, code):
+        cache.delete(attempt_key)
+        return True
+
+    cache.set(attempt_key, attempts + 1, 15 * 60)
+    messages.error(request, "Code TOTP ou code de secours incorrect.")
+    return False
 
 
 @login_required
@@ -233,6 +282,9 @@ def two_factor_regenerate_recovery_codes(request):
     device = TwoFactorDevice.objects.filter(user=request.user).first()
     if device is None:
         raise Http404("Aucune double authentification active sur ce compte.")
-    _replace_recovery_codes(device)
+    if not _verify_sensitive_reauth(request, device, 'recovery'):
+        return redirect(reverse('two_factor_settings'))
+    recovery_codes = _replace_recovery_codes(device)
+    request.session['two_factor_new_codes'] = recovery_codes
     messages.success(request, 'Nouveaux codes de secours générés.')
     return redirect(reverse('two_factor_settings'))

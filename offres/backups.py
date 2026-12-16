@@ -24,6 +24,7 @@ sans rien ecrire, `install_backup` ecrit reellement.
 
 import json
 import shutil
+import tempfile
 import zipfile
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -47,6 +48,8 @@ BACKUP_EXTENSIONS = ('.json.gz', '.json', '.zip')
 
 # Taille maximale d'un fichier de sauvegarde depose depuis l'administration.
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+MAX_ZIP_EXTRACTED_BYTES = 500 * 1024 * 1024
+MAX_ZIP_ENTRIES = 10000
 
 # Nom du membre JSON dans une archive ZIP de sauvegarde.
 DATABASE_MEMBER = 'database.json'
@@ -444,6 +447,51 @@ def perform_backup(triggered_by='manual', configuration=None, actor=None):
     return run
 
 
+def validate_zip_archive(archive):
+    """Vérifie une archive ZIP avant toute extraction ou restauration."""
+    infos = archive.infolist()
+    if len(infos) > MAX_ZIP_ENTRIES:
+        raise BackupError("Archive contenant trop d'entrées.")
+
+    total_size = 0
+    has_database = False
+    for info in infos:
+        name = info.filename
+        if not name or '\x00' in name:
+            raise BackupError("Archive contenant une entrée malformée.")
+        if name.startswith('/') or name.startswith('\\'):
+            raise BackupError("Archive contenant un chemin absolu.")
+
+        normalized = name.replace('\\', '/')
+        parts = [part for part in normalized.split('/') if part]
+        if '..' in parts:
+            raise BackupError("Archive contenant un chemin dangereux.")
+        if normalized.startswith('../') or normalized.startswith('..\\'):
+            raise BackupError("Archive contenant un chemin dangereux.")
+        if name == DATABASE_MEMBER:
+            has_database = True
+        elif not normalized.startswith(MEDIA_PREFIX):
+            continue
+
+        if info.file_size < 0:
+            raise BackupError("Archive contenant une taille invalide.")
+        total_size += info.file_size
+        if total_size > MAX_ZIP_EXTRACTED_BYTES:
+            raise BackupError("Archive dépassant la taille décompressée autorisée.")
+
+        if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise BackupError("Archive utilisant une méthode de compression non prise en charge.")
+
+    if not has_database:
+        raise BackupError("Cette archive ne contient pas de base de données.")
+
+    bad_member = archive.testzip()
+    if bad_member is not None:
+        raise BackupError(
+            "Cette archive est corrompue : fichier %s illisible." % bad_member
+        )
+
+
 def read_backup(path):
     """Lit une sauvegarde et renvoie son contenu decode.
 
@@ -457,8 +505,11 @@ def read_backup(path):
     if path.name.endswith('.zip'):
         try:
             with zipfile.ZipFile(path, 'r') as archive:
+                validate_zip_archive(archive)
                 with archive.open(DATABASE_MEMBER) as handle:
                     return json.loads(handle.read().decode('utf-8'))
+        except BackupError:
+            raise
         except KeyError:
             raise BackupError(
                 "Cette archive ne contient pas de base de donnees."
@@ -841,24 +892,95 @@ def restore_media_from_backup(path):
         return 0
 
     media_root = Path(settings.MEDIA_ROOT).resolve()
-    media_root.mkdir(parents=True, exist_ok=True)
+    prepared = prepare_media_from_backup(path)
+    if prepared is None:
+        return 0
+    staged, staged_temp = prepared
+    try:
+        replace_directory(media_root, staged)
+        return sum(1 for item in staged.rglob('*') if item.is_file())
+    except OSError as error:
+        raise BackupError("Impossible de remplacer les fichiers joints : %s" % error)
+    finally:
+        staged_temp.cleanup()
 
-    count = 0
-    with zipfile.ZipFile(path, 'r') as archive:
-        for name in archive.namelist():
-            if not name.startswith(MEDIA_PREFIX) or name.endswith('/'):
-                continue
-            relative = name[len(MEDIA_PREFIX):]
-            if not relative:
-                continue
-            target = (media_root / relative).resolve()
-            if not target.is_relative_to(media_root):
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with archive.open(name) as source, open(target, 'wb') as destination:
-                shutil.copyfileobj(source, destination)
-            count += 1
-    return count
+
+def prepare_media_from_backup(path):
+    """Prépare les médias dans un répertoire temporaire, sans écriture finale."""
+    path = Path(path)
+    if not path.name.endswith('.zip'):
+        return None
+
+    temporary = tempfile.TemporaryDirectory(prefix='fasojob-media-stage-')
+    staged_root = Path(temporary.name)
+    staged_media = staged_root / 'media'
+    staged_media.mkdir()
+
+    try:
+        with zipfile.ZipFile(path, 'r') as archive:
+            validate_zip_archive(archive)
+            count = 0
+            for info in archive.infolist():
+                normalized = info.filename.replace('\\', '/')
+                if not normalized.startswith(MEDIA_PREFIX) or normalized.endswith('/'):
+                    continue
+                relative = normalized[len(MEDIA_PREFIX):]
+                if not relative:
+                    continue
+                target = (staged_media / relative).resolve()
+                if not target.is_relative_to(staged_media.resolve()):
+                    raise BackupError("Chemin de fichier joint dangereux.")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(info) as source, open(target, 'wb') as destination:
+                    shutil.copyfileobj(source, destination)
+                count += 1
+    except (zipfile.BadZipFile, OSError, RuntimeError) as error:
+        temporary.cleanup()
+        raise BackupError("Impossible de préparer les fichiers joints : %s" % error)
+    except Exception:
+        temporary.cleanup()
+        raise
+
+    return staged_media, temporary
+
+
+def snapshot_directory(source):
+    """Copie un répertoire actuel pour permettre un retour arrière."""
+    source = Path(source).resolve()
+    temporary = tempfile.TemporaryDirectory(prefix='fasojob-media-snapshot-')
+    snapshot = Path(temporary.name) / 'media'
+    snapshot.mkdir()
+    if source.exists():
+        for item in source.rglob('*'):
+            relative = item.relative_to(source)
+            target = snapshot / relative
+            if item.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif item.is_file():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(item, target)
+    return snapshot, temporary
+
+
+def replace_directory(target, replacement):
+    """Remplace exactement le contenu d'un répertoire."""
+    target = Path(target).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        for item in target.iterdir():
+            if item.is_dir():
+                shutil.rmtree(item)
+            else:
+                item.unlink()
+    target.mkdir(parents=True, exist_ok=True)
+    for item in replacement.rglob('*'):
+        relative = item.relative_to(replacement)
+        destination = target / relative
+        if item.is_dir():
+            destination.mkdir(parents=True, exist_ok=True)
+        elif item.is_file():
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, destination)
 
 
 def preview_backup(path, configuration=None):
@@ -908,6 +1030,18 @@ def install_backup(path, configuration=None, actor=None):
     payload = read_backup(path)
     restore_from_payload(payload, dry_run=True, source=path.name)
 
+    prepared_media = None
+    media_snapshot = None
+    media_snapshot_temp = None
+    media_stage_temp = None
+    if path.name.endswith('.zip'):
+        prepared_media = prepare_media_from_backup(path)
+        if prepared_media is not None:
+            _staged_media, media_stage_temp = prepared_media
+        media_snapshot = snapshot_directory(Path(settings.MEDIA_ROOT))
+        if media_snapshot is not None:
+            _old_media, media_snapshot_temp = media_snapshot
+
     # 1. Sauvegarde de securite de l'etat actuel du site.
     safety = perform_backup(
         triggered_by=BackupRun.TRIGGER_MANUAL,
@@ -919,9 +1053,55 @@ def install_backup(path, configuration=None, actor=None):
             'Restauration arretee : la sauvegarde de securite a echoue.'
         )
 
-    # 2. Restauration.
-    report = restore_from_payload(payload, dry_run=False, source=path.name)
-    media_count = restore_media_from_backup(path)
+    try:
+        # 2. Restauration de la base, puis verification/replacement des médias.
+        report = restore_from_payload(payload, dry_run=False, source=path.name)
+    except Exception as error:
+        if prepared_media is not None:
+            media_stage_temp.cleanup()
+        if media_snapshot_temp is not None:
+            media_snapshot_temp.cleanup()
+        raise BackupError("Restauration de la base en echec : %s" % error)
+
+    media_count = 0
+    try:
+        if prepared_media is not None:
+            staged_media, _ = prepared_media
+            replace_directory(Path(settings.MEDIA_ROOT), staged_media)
+            media_count = sum(
+                1 for item in staged_media.rglob('*') if item.is_file()
+            )
+    except Exception as media_error:
+        try:
+            if safety.file_path:
+                safety_path = project_root() / safety.file_path
+                safety_payload = read_backup(safety_path)
+                restore_from_payload(
+                    safety_payload,
+                    dry_run=False,
+                    source=safety_path.name,
+                )
+            if media_snapshot is not None:
+                old_media, _ = media_snapshot
+                replace_directory(Path(settings.MEDIA_ROOT), old_media)
+        except Exception as rollback_error:
+            raise BackupError(
+                "Echec des medias : %s. Le retour a l'etat initial a echoue : %s"
+                % (media_error, rollback_error)
+            )
+        finally:
+            if media_stage_temp is not None:
+                media_stage_temp.cleanup()
+            if media_snapshot_temp is not None:
+                media_snapshot_temp.cleanup()
+        raise BackupError(
+            "Echec du remplacement des fichiers joints : %s" % media_error
+        )
+    finally:
+        if media_stage_temp is not None:
+            media_stage_temp.cleanup()
+        if media_snapshot_temp is not None:
+            media_snapshot_temp.cleanup()
 
     # Une sauvegarde encore notee « en cours » a ete interrompue par la
     # restauration : sans cela, l historique la montrerait eternellement en
